@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Labo d'asservissement</title>
+<meta name="description" content="Simulateur interactif d'automatique continue en français : moteur à courant continu, antenne parabolique, radar, robot livreur, drone et fonction de transfert libre. On règle un correcteur PID sur un synoptique de commande, on lance la simulation, on voit le système bouger en 3D ou 2D et on lit la réponse temporelle, Bode, Nyquist, Black, Routh et les erreurs statiques. Logiciel de TP d'asservissement, régulation, systèmes asservis.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+/* Couleurs du synoptique de TP : commande lilas, opérative rose, puissance orange, correcteur jaune */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16111f);--ink:light-dark(#1f1833,#f3effb);--soft:light-dark(#645c7c,#b7aecb);--line:light-dark(#d8d0ea,#443a5e);--grid:light-dark(#e6e0f2,#33294a);--top:#2b1d5c;--cmd:light-dark(#e9e3fb,#261e3f);--op:light-dark(#ffdde5,#46212f);--pid:light-dark(#fff3b5,#40391a);--sum:light-dark(#7fcdec,#1d6f8e);--pow:light-dark(#f79a5e,#a9511b);--card:light-dark(#fff,#1f182e);--mes:light-dark(#c9143a,#ff7089);--con:light-dark(#00705f,#48d3ba);--acc:light-dark(#4a2fb0,#b6a2ff);--bad:light-dark(#b3122f,#ff8097)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h2{font-size:21px;line-height:1.2}h3{font-size:16.5px;line-height:1.3}
+button,select,input{font:inherit;color:inherit}[hidden]{display:none!important}
+button,select{min-height:42px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);padding:7px 14px;cursor:pointer;font-weight:600}
+button:hover{border-color:var(--acc)}button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}.wrap{padding-inline:max(16px,calc(50vw - 700px))}
+canvas{display:block;width:100%}.katex{font-size:1.06em}.katex-display{margin:6px 0;overflow-x:auto;overflow-y:hidden;padding:3px 0;text-align:left}.katex-display>.katex{text-align:left}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#top{background:var(--top);color:#fff;padding-block:14px 0}
+#top>div{display:flex;flex-wrap:wrap;align-items:end;gap:6px 30px;justify-content:space-between}
+h1{font-size:27px;line-height:1.1;padding-bottom:12px}
+#sys{display:flex;gap:4px;overflow-x:auto}
+#sys button{flex:none;display:flex;align-items:center;gap:8px;background:none;border:0;color:#fff;border-radius:10px 10px 0 0;min-height:48px;padding:8px 14px}
+#sys button:hover{background:#ffffff24}#sys [aria-current=true],#sys [aria-current=true]:hover{background:var(--bg);color:var(--ink)}
+#sys svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#sys :focus-visible{outline-color:#fff;outline-offset:-4px}
+@media(max-width:820px){#sys button{flex-direction:column;gap:2px;font-size:13px;padding:7px 10px}}
+</style>
+<header id="top" class="wrap"><div><h1>Labo d'asservissement</h1><nav id="sys" aria-label="Système étudié"></nav></div></header>
+
+<style>
+#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-block:12px}
+#bar .run{background:var(--con);border-color:var(--con);color:light-dark(#fff,#08251f)}#bar .stop{background:var(--mes);border-color:var(--mes);color:light-dark(#fff,#2b0610)}
+#bar label{display:flex;align-items:center;gap:7px;font-weight:600}#bar select{padding-inline:10px}
+#st{margin-left:auto;font-weight:600;display:flex;flex-wrap:wrap;gap:4px 16px}#st b{color:var(--con)}#st .ko{color:var(--bad)}
+#tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:2px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:4}
+#tabs button{flex:none;border:0;border-bottom:4px solid transparent;border-radius:0;background:none;padding:9px 14px;color:var(--soft)}
+#tabs [aria-selected=true]{color:var(--ink);border-color:var(--mes)}#tabs :focus-visible{outline-offset:-3px}
+@media(max-width:820px){#st{margin-left:0;width:100%}#tabs button{padding-inline:11px}}
+</style>
+<div id="bar" class="wrap">
+  <button id="go" class="run">Start</button><button id="raz">RAZ</button>
+  <label>Mode <select id="mode"></select></label>
+  <label>Vitesse <select id="slow"><option value="1">réelle</option><option value="0.5">÷ 2</option><option value="0.25">÷ 4</option><option value="0.2">÷ 5</option><option value="0.1">÷ 10</option></select></label>
+  <label><input type="checkbox" id="loop" checked> En boucle</label>
+  <div id="st" role="status"></div>
+</div>
+<div id="tabs" class="wrap" role="tablist"></div>
+
+<style>
+main{display:grid;gap:18px;padding-block:18px 44px;align-items:start;grid-template-columns:minmax(0,1fr) 330px}
+main[data-t=syn],main[data-t=mod],main[data-t=exo]{grid-template-columns:minmax(0,1fr)}
+#syn{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:12px}
+.pan{border-radius:18px;padding:14px 16px}
+#cmd{background:var(--cmd)}#cmd svg{display:block;width:100%;min-width:830px;height:auto}
+#cmd text{fill:var(--ink);font:15.5px "STIX Two Text",Georgia,serif}#cmd .s{font:600 13px "IBM Plex Sans",sans-serif}#cmd .v{font:600 12.5px "IBM Plex Sans",sans-serif;fill:var(--acc)}
+#cmd .w{stroke:var(--ink);stroke-width:1.6;fill:none}#cmd .bk{fill:var(--card);stroke:var(--ink);stroke-width:1.6}#cmd .sh{fill:var(--ink)}
+#cmd .sw{cursor:pointer}#cmd .sw line{stroke:var(--mes);stroke-width:3.4;stroke-linecap:round}#cmd .sw.off line{stroke:var(--acc)}#cmd .sw rect{fill:transparent}#cmd .sw:hover rect{fill:var(--card)}
+#cmd .pb{cursor:pointer}#cmd .pb circle{fill:var(--card);stroke:var(--ink);stroke-width:1.6}#cmd .pb.on circle{fill:var(--acc)}#cmd .blk{cursor:pointer}#cmd .blk:hover .bk{stroke-width:2.8}
+#ope{background:var(--op);display:flex;flex-direction:column}#ope .vue{position:relative;flex:1;min-height:300px;touch-action:pan-y}#ope canvas{position:absolute;inset:0;height:100%}#ope canvas.gl{cursor:grab}
+#ope .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}#ope .hd button{flex:none;white-space:nowrap;min-height:36px;padding:4px 12px}
+#prb{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-weight:600;font-size:14px}#prb span{color:var(--soft);font-weight:400}
+#strip{grid-column:1/-1}#osc{height:250px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 18px;font-weight:600;font-size:14px}.leg i{display:inline-block;width:20px;height:4px;border-radius:2px;margin-right:7px;vertical-align:4px}
+@media(max-width:1080px){#syn{grid-template-columns:minmax(0,1fr)}#ope{order:-1}#ope .vue{min-height:320px}}
+@media(min-width:901px){main[data-t=tmp] #set,main[data-t=frq] #set,main[data-t=cal] #set{position:sticky;top:56px;max-height:calc(100vh - 66px);overflow-y:auto;scrollbar-width:thin}}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main id="main" class="wrap">
+  <section id="v-syn" class="view"><div id="syn">
+    <div class="pan" id="cmd"><h2>Partie commande</h2><p id="cfg" style="margin:2px 0 8px"></p><div class="scroll" id="sch"></div></div>
+    <div class="pan" id="ope"><div class="hd"><div><h2>Partie opérative</h2><p id="opn"></p></div><button id="v2d" aria-pressed="false">Vue 2D</button></div><div class="vue" id="vue"><canvas class="gl" aria-label="Animation 3D du système, à faire tourner avec la souris"></canvas><canvas class="fl" hidden aria-label="Vue 2D du système"></canvas></div><div id="prb"></div></div>
+    <div id="strip"><div class="leg" id="oleg"></div><canvas id="osc" role="img" aria-label="Oscilloscope en direct"></canvas></div>
+  </div></section>
+
+<style>
+.tb{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
+#tmp{height:clamp(330px,46vh,470px)}#sg{height:190px}
+#mes{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px 18px;margin:14px 0 18px}#mes div{border-top:3px solid var(--ink);padding-top:5px;font-size:14px;color:var(--soft)}#mes b{display:block;font-size:23px;line-height:1.25;color:var(--ink)}
+.msg{font-weight:600;margin-bottom:10px}
+</style>
+  <section id="v-tmp" class="view" hidden>
+    <div class="tb"><button data-m="tau">Constante de temps τ</button><button data-m="tr">t<sub>r 5 %</sub></button><button data-m="dep">Dépassement</button><button data-m="eps">Erreur statique</button><button id="keep">Garder la courbe</button><button id="clr" hidden>Effacer les courbes gardées</button></div>
+    <div class="leg" id="tleg"></div><canvas id="tmp" role="img" aria-label="Réponse temporelle"></canvas>
+    <p class="msg" id="tmsg"></p><div id="mes"></div>
+    <div class="tb"><label for="sgs" style="font-weight:600">Signal observé</label><select id="sgs"></select></div><canvas id="sg" role="img" aria-label="Signal intermédiaire"></canvas>
+  </section>
+
+<style>
+#frq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}#frq .big{grid-column:1/-1}#bg{height:250px}#bp{height:230px}#ny,#bl{height:390px}
+#frq h2{margin-bottom:6px}.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-weight:600}.row input[type=number]{width:84px;min-height:42px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);padding:6px 10px}
+.rev{margin-top:6px;font-size:14.5px}.zb{display:flex;gap:6px;margin:6px 0}.zb button{min-height:36px;padding:3px 13px}
+@media(max-width:1180px){#frq{grid-template-columns:minmax(0,1fr)}}
+</style>
+  <section id="v-frq" class="view" hidden><div id="frq">
+    <div class="big"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Bode de la boucle ouverte</h2><span class="row"><label><input type="checkbox" id="asy" checked> Asymptotes</label><label><input type="checkbox" id="bfc"> Boucle fermée</label></span></div>
+      <canvas id="bg" role="img" aria-label="Bode, gain"></canvas><canvas id="bp" role="img" aria-label="Bode, phase"></canvas>
+      <div class="row" style="margin-top:10px">Régler le gain pour <span class="row"><label for="tpm">Mφ =</label><input type="number" id="tpm" value="45">° <button data-g="pm">Appliquer</button></span><span class="row"><label for="tgm">MG =</label><input type="number" id="tgm" value="10"> dB <button data-g="gm">Appliquer</button></span></div><p class="msg" id="gmsg" style="margin-top:8px"></p></div>
+    <div><h2>Nyquist</h2><div class="zb"><button data-z="0.6">Zoom +</button><button data-z="1.67">Zoom −</button><button data-z="0">Ajuster</button></div><canvas id="ny" role="img" aria-label="Lieu de Nyquist"></canvas><p class="rev" id="rny"></p></div>
+    <div><h2>Black</h2><div class="zb"><label style="font-weight:600"><input type="checkbox" id="aba" checked> Abaque des gains en boucle fermée</label></div><canvas id="bl" role="img" aria-label="Lieu de Black"></canvas><p class="rev" id="rbl"></p></div>
+  </div></section>
+
+<style>
+.cal{display:grid;gap:26px}.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}.cal h2{margin-bottom:8px}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:7px 14px 7px 0;text-align:left;border-bottom:1px solid var(--line)}th{font-weight:600;color:var(--soft)}
+#rt td,#rt th{padding-inline:12px;text-align:center}#rt td:nth-child(2){background:var(--pid);font-weight:700}#rt td.neg{background:var(--mes);color:light-dark(#fff,#2b0610)}
+#pz{height:330px}.ver{padding:14px 18px;border-radius:14px;background:var(--cmd);font-weight:600;font-size:17px}.ver.ko{background:var(--op)}
+@media(max-width:700px){.duo{grid-template-columns:minmax(0,1fr)}}
+</style>
+  <section id="v-cal" class="view cal" hidden></section>
+<style>
+.modl{display:grid;gap:26px}#bint svg{display:block;height:auto}#bint text,#cir text{fill:var(--ink);font:15px "STIX Two Text",Georgia,serif}#bint .l,#cir .l{stroke:var(--ink);stroke-width:1.6;fill:none}#bint .b,#cir .b{fill:var(--card);stroke:var(--ink);stroke-width:1.6}#bint .n{font:600 12.5px "IBM Plex Sans",sans-serif;fill:var(--acc)}
+#cir svg{display:block;width:100%;max-width:640px;height:auto}#cir .q{font:600 15px "IBM Plex Sans",sans-serif;fill:var(--mes)}
+.eqs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:6px 34px}.eqs h3{margin-top:12px}
+.exo{border-top:2px solid var(--ink);padding:16px 0 20px;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:10px 30px}.exo button{margin-top:10px}
+@media(max-width:820px){.exo{grid-template-columns:minmax(0,1fr)}}
+</style>
+  <section id="v-mod" class="view modl" hidden></section>
+  <section id="v-exo" class="view" hidden></section>
+
+<style>
+#set{display:grid;gap:12px}main[data-t=syn] #set{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:start}main[data-t=mod] #set{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.grp{border-radius:16px;padding:14px 16px;background:var(--cmd)}.grp.c{background:var(--pid)}.grp.o{background:var(--op)}.grp h3{margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;align-items:center;margin-top:7px}.r label{font-weight:600;font-size:14.5px}.r small{font-weight:400;color:var(--soft);font-size:13px}.r .n{display:flex;align-items:center;gap:5px;font-size:13.5px}
+.r .n input,.txt{width:86px;min-height:36px;text-align:right;border:1.5px solid var(--line);border-radius:8px;background:var(--card);padding:3px 8px;font-weight:600}.txt{width:100%;text-align:left;min-height:42px}
+.r input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--acc);margin:0}.r.off{opacity:.5}
+.ck{display:flex;gap:8px;align-items:center;font-weight:600;min-height:36px;font-size:14.5px}input[type=checkbox]{width:19px;height:19px;accent-color:var(--acc);flex:none}
+.tri{display:flex;gap:6px}.tri button{min-height:38px;padding:4px 15px;font-family:"STIX Two Text",serif;font-size:18px}
+footer{border-top:2px solid var(--line);padding-block:18px 34px;color:var(--soft);font-size:14.5px}footer p{max-width:80ch}
+</style>
+  <aside id="set" aria-label="Réglages"></aside>
+</main>
+<footer class="wrap"><p id="src"></p><p id="py" style="margin-top:6px"></p></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* Moteur de calcul : polynômes en p (coefficients par puissances décroissantes),
+   fonctions de transfert, Routh, marges, précision et simulation temporelle. */
+const E = (() => {
+  // ---------- Polynômes ----------
+  const trim = a => { let i = 0; while (i < a.length - 1 && a[i] === 0) i++; return a.slice(i); };
+  const mul = (a, b) => { const r = Array(a.length + b.length - 1).fill(0); a.forEach((x, i) => b.forEach((y, j) => { r[i + j] += x * y; })); return r; };
+  const add = (a, b) => { const n = Math.max(a.length, b.length), r = Array(n).fill(0); a.forEach((x, i) => { r[n - a.length + i] += x; }); b.forEach((x, i) => { r[n - b.length + i] += x; }); return trim(r); };
+  const sc = (a, k) => a.map(x => x * k);
+  const deg = a => trim(a).length - 1;
+  const cx = (a, re, im) => { let x = 0, y = 0; for (const c of a) { const t = x * re - y * im + c; y = x * im + y * re; x = t; } return [x, y]; };
+
+  // Racines : méthode d'Aberth après mise à l'échelle de p
+  const roots = q => {
+    let a = trim(q); const out = [];
+    while (a.length > 1 && a[a.length - 1] === 0) { out.push([0, 0]); a = a.slice(0, -1); }
+    const n = a.length - 1; if (n < 1) return out;
+    const s = Math.pow(Math.abs(a[n] / a[0]), 1 / n), b = a.map((c, i) => c / a[0] * Math.pow(s, -i)), db = b.slice(0, -1).map((c, i) => c * (n - i));
+    let z = Array.from({ length: n }, (_, i) => { const t = 2 * Math.PI * i / n + 0.4, r = 1 + 0.05 * i; return [r * Math.cos(t), r * Math.sin(t)]; });
+    const div = (x, y) => { const d = y[0] * y[0] + y[1] * y[1] || 1e-300; return [(x[0] * y[0] + x[1] * y[1]) / d, (x[1] * y[0] - x[0] * y[1]) / d]; };
+    for (let it = 0; it < 500; it++) {
+      let mx = 0;
+      z = z.map((w, i) => {
+        const v = cx(b, w[0], w[1]); if (v[0] === 0 && v[1] === 0) return w;
+        const N = div(v, cx(db, w[0], w[1])); let S = [0, 0];
+        z.forEach((u, j) => { if (j !== i) { const d = div([1, 0], [w[0] - u[0], w[1] - u[1]]); S = [S[0] + d[0], S[1] + d[1]]; } });
+        const den = [1 - (N[0] * S[0] - N[1] * S[1]), -(N[0] * S[1] + N[1] * S[0])], h = div(N, den);
+        mx = Math.max(mx, Math.hypot(...h) / (Math.hypot(...w) + 1e-30)); return [w[0] - h[0], w[1] - h[1]];
+      });
+      if (mx < 1e-14) break;
+    }
+    z.forEach(w => out.push(Math.abs(w[1]) < 1e-6 * Math.hypot(...w) ? [w[0] * s, 0] : [w[0] * s, w[1] * s]));
+    return out.sort((x, y) => y[0] - x[0] || y[1] - x[1]);
+  };
+
+  // ---------- Correcteur et boucle ----------
+  // C(p) = K2 [ K1 + 1/(Ti p) + Td p / (1 + (Td/a) p) ], chaque branche ayant son interrupteur
+  const corr = (c, noD) => {
+    let n = [0], d = [1];
+    const plus = (a, b) => { n = add(mul(n, b), mul(a, d)); d = mul(d, b); };
+    if (c.sP) plus([c.K1], [1]);
+    if (c.sI) plus([1], [c.Ti, 0]);
+    if (c.sD) { const f = [c.Td / c.al, 1]; if (noD) { n = mul(n, f); d = mul(d, f); } else plus([c.Td, 0], f); }
+    return { n: trim(sc(n, c.K2)), d };
+  };
+  const pade = T => T > 0 ? { n: [T * T / 12, -T / 2, 1], d: [T * T / 12, T / 2, 1] } : { n: [1], d: [1] };
+
+  const build = (S, p, c, mode) => {
+    const H = S.H(p, mode), k = S.k ? S.k(p, mode) : 1, T = S.T ? S.T(p, mode) : 0, C = corr(c), P = pade(T);
+    const Ln = trim(sc(mul(C.n, H.n), k)), Ld = trim(mul(C.d, H.d));
+    const Nr = trim(sc(mul(corr(c, c.dM).n, H.n), k));                 // numérateur vu de la consigne
+    const Lpn = mul(Ln, P.n), Dbf = add(mul(Ld, P.d), Lpn), Nbf = trim(mul(Nr, P.n));
+    return { H, k, T, C, L: { n: Ln, d: Ld }, BF: { n: Nbf, d: Dbf }, D: Dbf };
+  };
+
+  // ---------- Fréquentiel ----------
+  const prep = (n, d, T = 0) => {
+    n = trim(n); d = trim(d); const Z = roots(n), Q = roots(d), nul = n.length === 1 && n[0] === 0;
+    const cls = Q.filter(r => r[0] === 0 && r[1] === 0).length - Z.filter(r => r[0] === 0 && r[1] === 0).length;
+    const ar = (r, w) => r[0] > 0 ? Math.PI - Math.atan((w - r[1]) / r[0]) : r[0] === 0 && r[1] === 0 ? Math.PI / 2 : r[0] === 0 ? (w > r[1] ? Math.PI / 2 : -Math.PI / 2) : Math.atan((w - r[1]) / -r[0]);
+    const raw = w => Z.reduce((s, r) => s + ar(r, w), 0) - Q.reduce((s, r) => s + ar(r, w), 0) + (n[0] / d[0] < 0 ? Math.PI : 0);
+    const all = [...Z, ...Q].map(r => Math.hypot(...r)).filter(x => x > 0); if (T) all.push(1 / T);
+    const lo = all.length ? Math.min(...all) : 1, hi = all.length ? Math.max(...all) : 1;
+    const p0 = raw(lo * 1e-7), sh = 2 * Math.PI * Math.ceil((-Math.PI / 2 * cls - p0) / (2 * Math.PI) - 0.5 - 1e-6);
+    return { n, d, T, Z, P: Q, cls, lo, hi, nul,
+      at: w => { const a = cx(n, 0, w), b = cx(d, 0, w), m = b[0] * b[0] + b[1] * b[1]; let r = (a[0] * b[0] + a[1] * b[1]) / m, i = (a[1] * b[0] - a[0] * b[1]) / m; if (T) { const c = Math.cos(w * T), s = -Math.sin(w * T); [r, i] = [r * c - i * s, r * s + i * c]; } return [r, i]; },
+      db: w => { const a = cx(n, 0, w), b = cx(d, 0, w); return 20 * Math.log10(Math.hypot(...a) / Math.hypot(...b)); },
+      ph: w => (raw(w) + sh - w * T) * 180 / Math.PI };
+  };
+  const bis = (f, a, b) => { let fa = f(a); for (let i = 0; i < 90; i++) { const m = Math.sqrt(a * b), fm = f(m); if ((fa < 0) !== (fm < 0)) b = m; else { a = m; fa = fm; } } return Math.sqrt(a * b); };
+  const cross = (f, lo, hi, N = 1500) => { const r = [], q = Math.pow(hi / lo, 1 / N); let a = lo, fa = f(a); for (let i = 0; i < N; i++) { const b = a * q, fb = f(b); if ((fa < 0) !== (fb < 0)) r.push(bis(f, a, b)); a = b; fa = fb; } return r; };
+  const margins = F => {
+    if (F.nul) return { wc: null, pm: Infinity, wp: null, gm: Infinity };
+    const lo = F.lo / 1e5, hi = F.hi * 1e4, C = cross(F.db, lo, hi), R = [];
+    for (const k of F.T ? [-180, -540] : [-180, 180, -540]) cross(w => F.ph(w) - k, lo, F.T ? Math.min(hi, 12 / F.T) : hi).forEach(w => R.push(w));
+    const pm = C.map(w => { let v = 180 + F.ph(w); while (v > 180) v -= 360; while (v <= -360) v += 360; return { w, v }; }).sort((a, b) => a.v - b.v)[0];
+    const gm = R.map(w => ({ w, v: -F.db(w) })).sort((a, b) => F.T ? a.w - b.w : Math.abs(a.v) - Math.abs(b.v))[0]; // avec retard : première coupure de −180°
+    return { wc: pm ? pm.w : null, pm: pm ? pm.v : Infinity, wp: gm ? gm.w : null, gm: gm ? gm.v : Infinity };
+  };
+  // Facteur à appliquer au gain pour obtenir une marge donnée
+  const facPM = (F, pm) => { const w = cross(x => F.ph(x) - (pm - 180), F.lo / 1e4, F.T ? Math.min(F.hi * 1e4, 12 / F.T) : F.hi * 1e4)[0]; return w ? Math.pow(10, -F.db(w) / 20) : null; };
+  const facGM = (F, gm) => { const m = margins(F); return isFinite(m.gm) ? Math.pow(10, (m.gm - gm) / 20) : null; };
+
+  // ---------- Stabilité ----------
+  const poles = D => { const P = roots(D), s = Math.max(...P.map(r => Math.hypot(...r)), 1e-12); return P.map(r => ({ re: r[0], im: r[1], st: r[0] < -1e-7 * s ? 1 : r[0] > 1e-7 * s ? -1 : 0 })); };
+  const routh = D => {
+    const a = trim(D), n = a.length - 1, m = Math.floor(n / 2) + 1, R = [[], []], notes = [];
+    for (let i = 0; i <= n; i++) R[i % 2].push(a[i]);
+    R.forEach(r => { while (r.length < m) r.push(0); });
+    const big = Math.max(...a.map(Math.abs));
+    for (let i = 2; i <= n; i++) {
+      const u = R[i - 2], v = R[i - 1];
+      if (v.every(x => Math.abs(x) < 1e-13 * big)) { const o = n - i + 2; for (let j = 0; j < m; j++) v[j] = u[j] * Math.max(o - 2 * j, 0); notes.push(`Ligne p^${o - 1} nulle : on la remplace par la dérivée du polynôme auxiliaire (système juste oscillant).`); }
+      if (v[0] === 0) { v[0] = 1e-9 * big; notes.push(`Pivot nul ligne p^${n - i + 1} : on le remplace par un petit nombre positif.`); }
+      R.push(Array.from({ length: m }, (_, j) => j + 1 < m ? (v[0] * u[j + 1] - u[0] * v[j + 1]) / v[0] : 0));
+    }
+    if (n < 1) R.length = 1;
+    const c = R.slice(0, n + 1).map(r => r[0]); let ch = 0; for (let i = 1; i < c.length; i++) if (c[i] * c[i - 1] < 0) ch++;
+    return { rows: R.slice(0, n + 1), n, col: c, ch, notes, pos: a.every(x => x * a[0] > 0) };
+  };
+
+  // ---------- Précision : erreur en régime permanent pour C/p^j ----------
+  const errs = (B, amp = 1) => {
+    const n = add(B.D, sc(B.BF.n, -1)), low = (a, i) => a[a.length - 1 - i] || 0, mx = Math.max(...B.D.map(Math.abs));
+    return [1, 2, 3].map(j => { for (let i = 0; i < j - 1; i++) if (Math.abs(low(n, i)) > 1e-12 * mx) return Infinity; const v = amp * low(n, j - 1) / low(B.D, 0); return Math.abs(v) < 1e-10 * amp ? 0 : v; });
+  };
+  // Valeur finale théorique pour un échelon, si tous les pôles sont stables
+  const final = (B, c) => c.type === 'echelon' && !c.bo && B.C.n.some(x => x) && poles(B.D).every(q => q.st > 0) ? c.C - errs(B, c.C)[0] : NaN;
+  const second = B => { const d = B.BF.d; if (d.length !== 3 || B.BF.n.length !== 1) return null; const wn = Math.sqrt(d[2] / d[0]), m = d[1] / d[0] / 2 / wn; return { wn, m, K: B.BF.n[0] / d[2], D: m > 0 && m < 1 ? Math.exp(-Math.PI * m / Math.sqrt(1 - m * m)) : 0 }; };
+
+  // ---------- Simulation (Runge-Kutta d'ordre 4) ----------
+  const TAU = 2 * Math.PI;
+  const ref = (c, t, dt) => {
+    const r = c.repos || 0, x = t - (c.ret || 0); if (x < 0) return r;
+    if (c.type === 'rampe') return r + c.C * x;
+    if (c.type === 'impulsion') return x < 10 * dt ? r + c.C / (10 * dt) : r;
+    if (c.type === 'creneau') return (x / c.per) % 1 < 0.5 ? c.C : r;
+    if (c.type === 'sinus') return r + c.C * Math.sin(TAU * x / c.per);
+    return c.C;
+  };
+  class Sim {
+    constructor(S, p, c, mode, dt) { Object.assign(this, { S, p, c, mode, dt }); this.reset(); }
+    reset() { this.t = 0; this.x = this.S.x0(this.p, this.mode).concat(0, 0); this.h = []; this.hi = 0; this.div = false; this.s = {}; this.out(this.x, this.t, this.s); }
+    // Tous les signaux algébriques de la boucle pour l'état x
+    out(x, t, o) {
+      const { S, p, c, mode, dt } = this, n = x.length - 2, k = S.k ? S.k(p, mode) : 1;
+      const y = S.y(x, p, mode), C = ref(c, t, dt), M = k * y, e = k * C - (c.bo ? 0 : M);
+      const v = c.dM ? -M : e, tf = Math.max(c.Td / c.al, 3 * dt), a = c.Td / tf;
+      const sp = c.K1 * e, si = x[n] / c.Ti, sd = a * (v - x[n + 1]);
+      let u = c.K2 * ((c.sP ? sp : 0) + (c.sI ? si : 0) + (c.sD ? sd : 0));
+      const sat = c.sat ? c.umax : Infinity; u = Math.max(-sat, Math.min(sat, u));
+      return Object.assign(o, { C, y, M, e, sp, si, sd, u, dxi: c.sI ? e : 0, dxf: (v - x[n + 1]) / tf, d: c.dOn ? c.d : 0 });
+    }
+    f(x, t, ud) { const o = this.out(x, t, this._o || (this._o = {})), n = x.length - 2, dx = this.S.dx(x, ud === undefined ? o.u : ud, o.d, this.p, this.mode); dx[n] = o.dxi; dx[n + 1] = o.dxf; return dx; }
+    step() {
+      const { dt } = this, x = this.x, n = x.length, T = this.S.T ? this.S.T(this.p, this.mode) : 0; let ud;
+      if (T > 0) { const N = Math.max(1, Math.round(T / dt)); if (this.h.length !== N) { this.h = Array(N).fill(0); this.hi = 0; } ud = this.h[this.hi]; this.h[this.hi] = this.s.u; this.hi = (this.hi + 1) % N; }
+      const k1 = this.f(x, this.t, ud), a = x.map((v, i) => v + dt / 2 * k1[i]), k2 = this.f(a, this.t + dt / 2, ud), b = x.map((v, i) => v + dt / 2 * k2[i]), k3 = this.f(b, this.t + dt / 2, ud), g = x.map((v, i) => v + dt * k3[i]), k4 = this.f(g, this.t + dt, ud);
+      for (let i = 0; i < n; i++) x[i] += dt / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+      this.t += dt; this.ud = ud; this.out(x, this.t, this.s);
+      if (!(Math.abs(this.s.y) < 1e9 * (Math.abs(this.c.C) + 1))) { this.div = true; }
+    }
+    sig() { const s = this.s; return Object.assign({}, s, this.S.sig ? this.S.sig(this.x, this.ud === undefined ? s.u : this.ud, s.d, this.p, this.mode) : {}); }
+  }
+  // Réponse complète sur [0, T] avec au plus N points enregistrés
+  const run = (S, p, c, mode, T, dt, N = 3000) => {
+    const cc = Object.assign({}, c, { dOn: false }), sim = new Sim(S, p, cc, mode, dt), n = Math.round(T / dt), ev = Math.max(1, Math.floor(n / N)), R = { t: [0], s: [sim.sig()], td: c.dOn && c.d ? 0.6 * T : null };
+    for (let i = 1; i <= n && !sim.div; i++) { if (R.td !== null && !cc.dOn && sim.t >= R.td) cc.dOn = true; sim.step(); if (i % ev === 0) { R.t.push(sim.t); R.s.push(sim.sig()); } }
+    R.div = sim.div; return R;
+  };
+  // Mesures sur la réponse à un échelon
+  const measure = (R, c, fin) => {   // fin : valeur finale théorique si la boucle est stable
+    const n0 = R.td === null ? R.t.length : R.t.findIndex(t => t >= R.td), t = R.t.slice(0, n0), y = R.s.slice(0, n0).map(s => s.y); if (R.div || y.length < 20) return { ok: false, why: 'La réponse diverge : le système est instable.' };
+    const tail = y.slice(Math.floor(y.length * 0.85)), hi = Math.max(...tail), lo = Math.min(...tail), moy = tail.reduce((a, b) => a + b, 0) / tail.length, yf = isFinite(fin) && Math.abs(fin - moy) < 0.05 * Math.abs(fin) ? fin : moy, y0 = y[0], am = yf - y0, r = { yf, osc: hi - lo };
+    if (Math.abs(am) < 1e-9 * (Math.abs(c.C) + 1e-9)) return { ok: false, why: 'La sortie ne bouge pas.' };
+    if (hi - lo > 0.04 * Math.abs(am)) return Object.assign(r, { ok: false, why: hi - lo > 0.3 * Math.abs(am) || Math.max(...y) > 3 * Math.abs(yf) ? 'La sortie oscille sans se stabiliser.' : 'Le régime permanent n’est pas encore atteint : augmente la durée.', lo, hi });
+    const z = y.map(v => (v - y0) / am), im = z.reduce((b, v, i) => v > z[b] ? i : b, 0), D = z[im] - 1; let i5 = z.length - 1; while (i5 > 0 && Math.abs(z[i5] - 1) <= 0.0505) i5--;
+    const at = q => { const i = z.findIndex(v => v >= q); if (i < 1) return t[0]; return t[i - 1] + (t[i] - t[i - 1]) * (q - z[i - 1]) / (z[i] - z[i - 1]); }, z5 = Math.min(i5 + 1, z.length - 1), q5 = z[i5] > 1 ? 1.05 : 0.95;
+    const t5 = i5 ? t[i5] + (t[z5] - t[i5]) * Math.min(1, Math.max(0, (q5 - z[i5]) / ((z[z5] - z[i5]) || 1))) : 0, s0 = c.ret || 0;
+    return Object.assign(r, { ok: true, D: D > 0.002 ? D : 0, tp: D > 0.002 ? t[im] - s0 : null, yp: y[im], t5: t5 - s0, t5a: t5, tm: at(0.9) - at(0.1), t63: at(0.632) - s0, e: (c.bo ? NaN : c.C - yf), tpa: t[im] });
+  };
+  const tau2 = (vf, t1, y1, t2, y2) => (t2 - t1) / Math.log((vf - y1) / (vf - y2));
+
+  return { trim, mul, add, sc, deg, cx, roots, corr, pade, build, prep, margins, cross, facPM, facGM, poles, routh, errs, final, second, ref, Sim, run, measure, tau2 };
+})();
+if (typeof module !== 'undefined') module.exports = E;
+
+</script>
+<script>
+/* Les systèmes. Pour chacun : paramètres, H(p), équations d'état, signaux, textes et réglages d'examen.
+   src : d'où viennent les valeurs (sujet, photo du TP, ou choisies faute de document). */
+const R = String.raw, RPM = 30 / Math.PI;
+const CTL = { C: 1, repos: 0, ret: 0, type: 'echelon', per: 4, K1: 1, Ti: 1, Td: 0.1, al: 10, K2: 1, sP: 1, sI: 0, sD: 0, dM: 0, bo: 0, sat: 0, umax: 10, d: 0, dOn: 0 };
+const P = (id, tx, nom, v, u, min, max, src) => ({ id, tx, nom, v, u, min, max, src });
+
+const SYS = {
+  mcc: {
+    nom: 'Moteur CC', long: 'Moteur à courant continu', cap: 'Codeur incrémental',
+    modes: { vit: 'En vitesse', pos: 'En position' }, gain: 'K₂', T3: 6.4, dt: 0.0005, slow: 0.2,
+    src: 'Modèle identifié sur les trois photos de courbes du TP. Le frottement à 50 % correspond à la charge du TP.',
+    par: [P('K', 'K', 'Gain statique du moteur, charge 50 %', 517, 'tr/mn/V', 50, 1500, 'photo : 419 tr/mn'), P('tau', 'τ', 'Constante de temps mécanique, charge 50 %', 0.165, 's', 0.01, 0.6, 'photo : 0,022 s'), P('T', 'T', 'Retard de la boucle (mesure et calcul)', 0.01, 's', 0, 0.04, 'photo : 0,008 s'), P('ch', 'charge', 'Frottement fluide', 50, '%', 0, 100, 'photo')],
+    kc: p => 1.2 / (1 + 0.004 * p.ch),
+    ctl: m => m === 'pos' ? { C: 3, K2: 1, Ti: 0.4, Td: 0.05, al: 10, sat: 1, umax: 3, d: 100 } : { C: 500, K2: 0.01, Ti: 0.09, Td: 0.4, al: 4, sat: 1, umax: 3, d: 100 },
+    rng: m => m === 'pos' ? { C: [-6, 6], K2: [0, 5], Ti: [0.02, 2], Td: [0, 0.5], u: 'V/rad' } : { C: [-1500, 1500], K2: [0, 0.3], Ti: [0.01, 1], Td: [0, 0.5], u: 'V/(tr/mn)' },
+    yu: m => m === 'pos' ? 'rad' : 'tr/mn', yn: m => m === 'pos' ? 'Position θm' : 'Vitesse Nm', ys: m => m === 'pos' ? 'θm' : 'Nm', un: 'V', pert: ['Couple résistant', 'tr/mn', 0, 500],
+    H: (p, m) => { const c = SYS.mcc.kc(p); return m === 'pos' ? { n: [p.K * c / RPM], d: [p.tau * c, 1, 0] } : { n: [p.K * c], d: [p.tau * c, 1] }; },
+    T: p => p.T, x0: () => [0, 0], y: (x, p, m) => m === 'pos' ? x[1] : x[0],
+    dx: (x, u, d, p) => { const c = SYS.mcc.kc(p); return [(p.K * c * u - x[0] - d) / (p.tau * c), x[0] / RPM]; },
+    sig: (x, u, d, p) => { const c = SYS.mcc.kc(p); return { Um: u, Nm: x[0], th: x[1], Am: (p.K * c * u - x[0] - d) / (p.tau * c) }; },
+    pr: [['Um', 'Um', 'V'], ['Nm', 'Nm', 'tr/mn'], ['th', 'θm', 'rad'], ['Am', 'Am', 'tr/mn/s']],
+    circ: 0,
+    eq: [['Équation électrique', R`u_m(t)=R_a\,i(t)+L_a\frac{di}{dt}+K_e\,\omega_m(t)`], ['Équation mécanique', R`J\frac{d\omega_m}{dt}+f\,\omega_m=K_m\,i(t)-C_r(t)`], ['Si on néglige l’inductance', R`\frac{N_m(p)}{U_m(p)}=\frac{K}{1+\tau p}\qquad \tau=\frac{R_aJ}{K_eK_m+R_af}`], ['En position', R`\frac{\Theta_m(p)}{U_m(p)}=\frac{2\pi}{60}\cdot\frac{K}{p\,(1+\tau p)}`], ['Identification sur la photo (K₂ = 0,010)', R`\frac{419}{500}=\frac{K_{BO}}{1+K_{BO}}\Rightarrow K_{BO}=5{,}17\Rightarrow K=\frac{5{,}17}{0{,}010}=517`], ['', R`\tau_{BF}\approx\frac{\tau}{1+K_{BO}}=0{,}022\ \text{s}\Rightarrow\tau\approx0{,}136\ \text{s},\ \text{ajusté à }0{,}165\text{ avec le retard de }10\text{ ms}`]],
+    bloc: m => ({ e: [['s', '−'], ['b', 'C(p)'], ['w', 'Um'], ['b', 'e^(−Tp)'], ['w', ''], ['b', 'K/(1+τp)'], ['w', 'Nm'], ...(m === 'pos' ? [['b', '2π/60p'], ['w', 'θm']] : [])], f: [[0, -1, '']], in: 'C' })
+  },
+  ant: {
+    nom: 'Antenne', long: 'Antenne parabolique', cap: 'TR, gain k', modes: { la: 'Avec La', sl: 'La négligée' }, gain: 'A', T3: 1, dt: 0.0002, slow: 0.25,
+    src: 'Problème « antenne parabolique » (examen du 20 mai 2023) et sa correction manuscrite.',
+    par: [P('Ra', 'Ra', 'Résistance de l’induit', 1.2, 'Ω', 0.2, 6, 'examen'), P('La', 'La', 'Inductance de l’induit', 0.003, 'H', 0.0005, 0.03, 'examen'), P('Ke', 'Ke', 'Constante électrique', 0.3, 'V/(rad/s)', 0.05, 1, 'examen'), P('Km', 'Km', 'Constante de couple', 0.3, 'N·m/A', 0.05, 1, 'examen'), P('fe', 'fe', 'Frottement équivalent', 0.001, 'N·m/(rad/s)', 0, 0.05, 'examen'), P('Je', 'Je', 'Inertie équivalente', 0.005, 'kg·m²', 0.0005, 0.05, 'examen'), P('n', 'n', 'Rapport de réduction ωc/ωm', 0.1, '', 0.01, 0.5, 'examen'), P('k', 'k', 'Gain du capteur TR', 0.1, 'V/rad', 0.02, 1, 'examen')],
+    ctl: () => ({ C: 1, K2: 313, Ti: 0.5, Td: 0.02, al: 10, umax: 48, d: 2 }), rng: () => ({ C: [-3, 3], K2: [0, 14000], Ti: [0.02, 3], Td: [0, 0.2], u: 'V/V', lg: 1 }),
+    yu: () => 'rad', yn: () => 'Angle de l’antenne α', ys: () => 'α', un: 'V', pert: ['Couple Cr (vent)', 'N·m', 0, 20], k: p => p.k,
+    H: (p, m) => ({ n: [p.n * p.Km], d: [...(m === 'la' ? [p.La * p.Je] : []), p.Ra * p.Je + (m === 'la' ? p.La * p.fe : 0), p.Km * p.Ke + p.Ra * p.fe, 0] }),
+    x0: () => [0, 0, 0], y: (x, p) => p.n * x[2],
+    i: (x, u, p, m) => m === 'la' ? x[0] : (u - p.Ke * x[1]) / p.Ra,
+    dx: (x, u, d, p, m) => { const i = SYS.ant.i(x, u, p, m); return [m === 'la' ? (u - p.Ra * i - p.Ke * x[1]) / p.La : 0, (p.Km * i - p.n * d - p.fe * x[1]) / p.Je, x[1]]; },
+    sig: (x, u, d, p, m) => { const i = SYS.ant.i(x, u, p, m); return { Um: u, Im: i, ec: p.Ke * x[1], wm: x[1], th: x[2], wc: p.n * x[1], Cm: p.Km * i }; },
+    pr: [['Um', 'ea', 'V'], ['Im', 'ia', 'A'], ['ec', 'ec', 'V'], ['wm', 'ωm', 'rad/s'], ['Cm', 'Cm', 'N·m'], ['wc', 'ωc', 'rad/s']],
+    circ: (s, p) => ({ R: p.Ra, L: p.La, u: s.Um, i: s.Im, e: s.ec, nu: 'ea', ni: 'ia', ne: 'ec' }),
+    eq: [['Équations électriques', R`e_a=R_ai_a+L_a\frac{di_a}{dt}+e_c\qquad e_c=K_e\,\omega_m`], ['Équations mécaniques ramenées au moteur', R`C_m-nC_r=J_e\frac{d\omega_m}{dt}+f_e\,\omega_m\qquad C_m=K_mi_a`], ['Inertie et frottement équivalents', R`J_e=J_m+n^2J_c\qquad f_e=f_m+n^2f_c`], ['T₁, T₂, T₃', R`T_1=\frac{K_m}{(R_a+L_ap)(f_e+J_ep)+K_mK_e}\quad T_2=\frac{n(R_a+L_ap)}{(R_a+L_ap)(f_e+J_ep)+K_mK_e}\quad T_3=\frac1p`], ['Paramètres de T₁', R`\omega_n=\sqrt{\frac{K_mK_e+R_af_e}{L_aJ_e}}\qquad m=\frac12\,\frac{R_aJ_e+L_af_e}{\sqrt{L_aJ_e(K_mK_e+R_af_e)}}\qquad K_s=\frac{K_m}{K_mK_e+R_af_e}`], ['Boucle fermée', R`T(p)=\frac{A\,n\,k\,K_m}{L_aJ_ep^3+(R_aJ_e+L_af_e)p^2+(K_mK_e+R_af_e)p+A\,n\,k\,K_m}`]],
+    bloc: () => ({ e: [['b', 'k'], ['w', 'ed'], ['s', '−'], ['b', 'A·C(p)'], ['w', 'ea'], ['s', '−'], ['b', '1/(Ra+La p)'], ['w', 'ia'], ['b', 'Km'], ['w', 'Cm'], ['s', '−', 'n·Cr'], ['b', '1/(fe+Je p)'], ['w', 'ωm'], ['b', '1/p'], ['w', 'θm'], ['b', 'n'], ['w', 'α']], f: [[5, 12, 'Ke'], [2, -1, 'k']], in: 'αd' })
+  },
+  rad: {
+    nom: 'Radar', long: 'Radar de poursuite', cap: 'Écartométrie radar', modes: { g: 'Gisement' }, gain: 'α', T3: 1, dt: 0.0002, slow: 0.25,
+    src: 'Examen du 18 mai 2017 et corrigé du TP « parabole de radar de poursuite ».',
+    par: [P('Ja', 'ja', 'Inertie de l’antenne', 15000, 'kg·m²', 1000, 60000, 'examen'), P('Jm', 'jm', 'Inertie du moteur', 0.005, 'kg·m²', 0.001, 0.05, 'examen'), P('r', 'r', 'Rapport de réduction', 1000, '', 100, 3000, 'examen'), P('Kv', 'Km', 'Coefficient de vitesse', 0.5, 'V/(rad/s)', 0.1, 2, 'examen'), P('Ri', 'R', 'Résistance de l’induit', 0.5, 'Ω', 0.1, 3, 'examen'), P('A', 'A', 'Amplificateur de puissance', 10, '', 1, 50, 'examen'), P('be', 'β', 'Retour tachymétrique', 0, 'V/(rad/s)', 0, 0.3, 'examen, partie E3')],
+    ctl: () => ({ C: 2, K2: 658, Ti: 0.5, Td: 0.02, al: 10, umax: 60, d: 5000 }), rng: () => ({ C: [-3, 3], K2: [1, 8000], Ti: [0.02, 3], Td: [0, 0.2], u: 'V/rad', lg: 1 }),
+    yu: () => 'rad', yn: () => 'Gisement θs', ys: () => 'θs', un: 'V', pert: ['Couple du vent', 'N·m', 0, 40000],
+    J: p => p.Jm + p.Ja / p.r ** 2,
+    H: p => { const J = SYS.rad.J(p); return { n: [p.A / (p.Kv * p.r)], d: [p.Ri * J / p.Kv ** 2, 1 + p.be * p.A / p.Kv, 0] }; },
+    x0: () => [0, 0], y: x => x[1], i: (x, u, p) => (p.A * (u - p.be * x[0]) - p.Kv * x[0]) / p.Ri,
+    dx: (x, u, d, p) => [(p.Kv * SYS.rad.i(x, u, p) - d / p.r) / SYS.rad.J(p), x[0] / p.r],
+    sig: (x, u, d, p) => ({ U1: u - p.be * x[0], Um: p.A * (u - p.be * x[0]), Im: SYS.rad.i(x, u, p), ec: p.Kv * x[0], wm: x[0], ws: x[0] / p.r }),
+    pr: [['U1', 'U1', 'V'], ['Um', 'U2', 'V'], ['Im', 'i', 'A'], ['wm', 'Ωm', 'rad/s'], ['ws', 'Ωs', 'rad/s']],
+    circ: (s, p) => ({ R: p.Ri, L: 0, u: s.Um, i: s.Im, e: s.ec, nu: 'U2', ni: 'i', ne: 'e' }),
+    eq: [['Inertie ramenée à l’arbre moteur', R`j=j_m+\frac{J_a}{r^2}=0{,}005+\frac{15000}{1000^2}=0{,}02\ \text{kg·m}^2`], ['Équations du moteur (frottement et inductance négligés)', R`u_m=R\,i+K_e\omega_m\qquad C_m=K_mi=j\frac{d\omega_m}{dt}`], ['Moteur', R`F_1(p)=\frac{\Omega_m}{U_m}=\frac{1/K_e}{1+\frac{Rj}{K_eK_m}p}=\frac{2}{1+0{,}04p}`], ['Boucle fermée', R`F(p)=\frac{1}{1+\frac{K_er}{\alpha A}p+\frac{Rjr}{\alpha AK_m}p^2}\qquad\omega_f=0{,}707\sqrt\alpha\qquad z_f=\frac{17{,}7}{\sqrt\alpha}`], ['Erreur de traînage', R`\varepsilon_T=\frac{K_e\,r}{\alpha A}\,\Omega_0`], ['Avec retour tachymétrique : Ke devient Ke + βA', R`F(p)=\frac{1}{1+\frac{(K_e+\beta A)r}{\alpha A}p+\frac{Rjr}{\alpha AK_m}p^2}\qquad z=\frac{17{,}7+353\,\beta}{\sqrt\alpha}`]],
+    bloc: () => ({ e: [['s', '−'], ['b', 'α·C(p)'], ['w', 'Ur'], ['s', '−'], ['w', 'U1'], ['b', 'A'], ['w', 'U2'], ['b', '(1/Ke)/(1+τp)'], ['w', 'Ωm'], ['b', '1/r'], ['w', 'Ωs'], ['b', '1/p'], ['w', 'θs']], f: [[3, 8, 'β'], [0, -1, '']], in: 'θe' })
+  },
+  rob: {
+    nom: 'Robot livreur', long: 'Robot livreur autonome', cap: 'Localisation', modes: { A: 'Point A, classe 0', B: 'Point B, classe 1' }, gain: 'K', T3: 6, dt: 0.001, slow: 1,
+    src: 'Problème 1 de l’examen du 20 mai 2023. L’unité (mètres) est un choix : le sujet ne donne que G(p).',
+    par: [P('T1', 'T₁', 'Première constante de temps', null, 's', 0.01, 2, 'examen'), P('T2', 'T₂', 'Deuxième constante de temps', null, 's', 0.01, 2, 'examen')],
+    def: m => m === 'A' ? { T1: 0.5, T2: 0.25 } : { T1: 0.1, T2: 0.05 },
+    ctl: m => m === 'A' ? { C: 2, K2: 7.55, Ti: 0.5, Td: 0.15, al: 10, umax: 20, d: 1 } : { C: 2, K2: 6.69, Ti: 2, Td: 0.05, al: 10, umax: 20, d: 1 }, rng: m => ({ C: [-4, 4], K2: [0, m === 'A' ? 100 : 40], Ti: [0.05, 5], Td: [0, 1], u: '' }),
+    yu: () => 'm', yn: () => 'Position S', ys: () => 'S', un: '', pert: ['Pente du sol', '', 0, 5],
+    H: (p, m) => ({ n: [1], d: E.mul(E.mul([p.T1, 1], [p.T2, 1]), m === 'B' ? [1, 0] : [1]) }),
+    x0: () => [0, 0, 0], y: (x, p, m) => m === 'B' ? x[2] : x[1],
+    dx: (x, u, d, p) => [(u - d - x[0]) / p.T1, (x[0] - x[1]) / p.T2, x[1]],
+    sig: (x, u, d, p, m) => ({ v: m === 'B' ? x[1] : (x[0] - x[1]) / p.T2 }), pr: [['v', 'vitesse', 'm/s']], circ: 0,
+    eq: [['Point A : modèle de classe 0', R`G(p)=\frac{1}{(1+0{,}5p)(1+0{,}25p)}`], ['Point B : modèle de classe 1', R`G(p)=\frac{1}{p(1+0{,}1p)(1+0{,}05p)}`], ['Marge de phase', R`M_\varphi=180^\circ+\arg K\,G(j\omega_c)\quad\text{avec}\quad|K\,G(j\omega_c)|=1`], ['Routh, point A', R`0{,}125p^2+0{,}75p+1+K=0\Rightarrow K>-1`], ['Routh, point B', R`0{,}005p^3+0{,}15p^2+p+K=0\Rightarrow 0<K<30`], ['Critère du revers', R`\text{Black : point critique laissé à droite. Nyquist : point }{-1}\text{ laissé à gauche.}`]],
+    bloc: () => ({ e: [['s', '−'], ['b', 'K·C(p)'], ['w', 'U'], ['b', 'G(p)'], ['w', 'S']], f: [[0, -1, '']], in: 'E' })
+  },
+  dro: {
+    nom: 'Drone', long: 'Drone en maintien d’altitude', cap: 'Altimètre', modes: { z: 'Altitude' }, gain: 'K₂', T3: 8, dt: 0.001, slow: 1,
+    src: 'Modèle classique d’un drone en altitude. Les valeurs sont des ordres de grandeur, pas des données d’examen.',
+    par: [P('ma', 'm', 'Masse', 1.2, 'kg', 0.3, 4, 'choisi'), P('b', 'b', 'Frottement de l’air', 0.6, 'N/(m/s)', 0, 4, 'choisi'), P('tm', 'τm', 'Constante de temps des moteurs', 0.05, 's', 0.01, 0.4, 'choisi')],
+    ctl: () => ({ C: 2, K2: 6, sD: 1, dM: 1, sat: 1, Ti: 1.5, Td: 0.8, al: 15, umax: 12, d: 3 }), rng: () => ({ C: [0, 5], K2: [0, 40], Ti: [0.2, 10], Td: [0, 2], u: 'N/m' }),
+    yu: () => 'm', yn: () => 'Altitude z', ys: () => 'z', un: 'N', pert: ['Vent descendant', 'N', 0, 10],
+    H: p => ({ n: [1], d: E.mul([p.ma, p.b, 0], [p.tm, 1]) }), x0: () => [0, 0, 0], y: x => x[2],
+    dx: (x, u, d, p) => [(u - x[0]) / p.tm, (x[0] - d - p.b * x[1]) / p.ma, x[1]],
+    sig: (x, u, d, p) => ({ F: x[0], v: x[1], g: (x[0] - d - p.b * x[1]) / p.ma }), pr: [['F', 'ΔF', 'N'], ['v', 'vz', 'm/s'], ['g', 'az', 'm/s²']], circ: 0,
+    eq: [['Principe fondamental (poussée en plus du poids)', R`m\frac{d^2z}{dt^2}=\Delta F-b\frac{dz}{dt}-F_{vent}`], ['Moteurs', R`\frac{\Delta F(p)}{U(p)}=\frac{1}{1+\tau_mp}`], ['Procédé', R`H(p)=\frac{Z(p)}{U(p)}=\frac{1}{p\,(mp+b)(1+\tau_mp)}`], ['Avec P seul, Routh donne', R`0<K<\frac{b\,(m+b\tau_m)}{m\,\tau_m}=12{,}3`], ['L’action D ajoute de la phase', R`C(p)=K_2\left(1+\frac{T_dp}{1+\frac{T_d}{\alpha}p}\right)`]],
+    bloc: () => ({ e: [['s', '−'], ['b', 'C(p)'], ['w', 'U'], ['b', '1/(1+τm p)'], ['w', 'ΔF'], ['s', '−', 'vent'], ['b', '1/(m p+b)'], ['w', 'vz'], ['b', '1/p'], ['w', 'z']], f: [[0, -1, '']], in: 'zc' })
+  },
+  lib: {
+    nom: 'FT libre', long: 'Fonction de transfert libre', cap: 'Retour unitaire', modes: { f: 'H(p) = N(p)/D(p)' }, gain: 'K₂', T3: 12, dt: 0.002, slow: 1,
+    src: 'Coefficients au choix. Exemple chargé : 1/(2p² + 3p + 1), examen 2020.',
+    par: [], def: () => ({ num: [1], den: [2, 3, 1] }),
+    ctl: () => ({ K2: 19, C: 1, Ti: 2, Td: 0.3, umax: 50, d: 0.5 }), rng: () => ({ C: [-5, 5], K2: [0, 60], Ti: [0.05, 10], Td: [0, 3], u: '' }),
+    yu: () => '', yn: () => 'Sortie s', ys: () => 's', un: '', pert: ['Perturbation d’entrée', '', 0, 5],
+    H: p => ({ n: p.num, d: p.den }), x0: p => Array(p.den.length - 1).fill(0),
+    y: (x, p) => { const n = p.den.length - 1, m = p.num.length; let s = 0; for (let i = 0; i < m; i++) s += p.num[m - 1 - i] * x[i]; return s / p.den[0]; },
+    dx: (x, u, d, p) => { const n = p.den.length - 1, r = []; let s = u - d; for (let i = 0; i < n; i++) { s -= p.den[n - i] / p.den[0] * x[i]; if (i < n - 1) r.push(x[i + 1]); } r.push(s); return r; },
+    pr: [], circ: 0, eq: [['Boucle étudiée', R`T_{BF}(p)=\frac{C(p)H(p)}{1+C(p)H(p)}`]],
+    bloc: () => ({ e: [['s', '−'], ['b', 'C(p)'], ['w', 'U'], ['b', 'H(p)'], ['w', 'S']], f: [[0, -1, '']], in: 'E' })
+  }
+};
+for (const id in SYS) { const s = SYS[id]; s.id = id; s.ini = m => { const p = {}; s.par.forEach(q => { p[q.id] = q.v; }); return Object.assign(p, s.def ? s.def(m) : {}); }; s.ct = m => Object.assign({}, CTL, s.ctl(m)); }
+
+/* Questions d'examen et de TP : réglage à charger, valeur du corrigé, valeur recalculée ici.
+   x reçoit { S, p, c, B (boucle), F (BO), M (marges), R (réponse), m (mesures) } */
+const mt = r => r.m.ok ? r.m : {};
+const EXO = {
+  mcc: [
+    { m: 'vit', t: 'Photo 2 : correcteur P, K₂ = 0,010', q: 'Consigne 500 tr/mn. Relever la valeur finale, l’erreur statique et la constante de temps.', c: { K2: 0.01 }, r: [['Valeur finale', '419 tr/mn (curseur)', r => mt(r).yf, 'tr/mn', 0], ['Erreur statique', '498 − 419 = 79 tr/mn', r => mt(r).e, 'tr/mn', 0], ['Constante de temps', '0,022 s (boîte de dialogue)', r => { const f = q => { const i = r.R.s.findIndex(s => s.y >= q); return r.R.t[i]; }; return E.tau2(mt(r).yf, f(5), 5, f(389), 389); }, 's', 3]] },
+    { m: 'vit', t: 'Photos 3 et 4 : K₂ = 0,001', q: 'Même essai avec un gain dix fois plus petit. Que devient l’erreur ?', c: { K2: 0.001 }, r: [['Gain de boucle K_BO', 'pas de courbe sur les photos', r => E.cx(r.B.L.n, 0, 0)[0] / E.cx(r.B.L.d, 0, 0)[0], '', 2], ['Erreur statique', 'pas de courbe sur les photos', r => mt(r).e, 'tr/mn', 0]] },
+    { m: 'vit', t: 'Photo 5 : K₂ = 0,244', q: 'Le gain est trop grand : la vitesse oscille sans s’arrêter autour de 500 tr/mn.', c: { K2: 0.244 }, T: 1.6, r: [['Oscillation basse', 'environ 400 tr/mn', r => r.m.lo, 'tr/mn', 0], ['Oscillation haute', 'environ 560 tr/mn', r => r.m.hi, 'tr/mn', 0], ['K₂ critique du modèle', '0,244 le dépasse largement', r => r.c.K2 * 10 ** (r.M.gm / 20), 'V/(tr/mn)', 3]] },
+    { m: 'pos', t: 'Photo 6 : position, K₂ = 1,001 V/rad', q: 'Consigne 3 rad. La vitesse oscille puis s’annule : la position est atteinte.', c: { K2: 1.001 }, T: 6.4, sg: 'Nm', r: [['Erreur statique de position', '0 (vitesse finale nulle)', r => mt(r).e, 'rad', 2], ['Pseudo-période', 'environ 0,4 s', r => { const P = E.poles(r.B.D).filter(q => q.im > 0).sort((a, b) => a.im - b.im)[0]; return 2 * Math.PI / P.im; }, 's', 2], ['Dépassement', 'non lisible', r => mt(r).D * 100, '%', 0]] }],
+  ant: [
+    { m: 'la', t: 'I-4 : paramètres de T₁(p)', q: 'Gain statique, pulsation propre et amortissement du moteur seul.', c: {}, r: [['Ks', '3,29', r => r.p.Km / (r.p.Km * r.p.Ke + r.p.Ra * r.p.fe), '', 2], ['ωn', '77,974 rad/s', r => Math.sqrt((r.p.Km * r.p.Ke + r.p.Ra * r.p.fe) / (r.p.La * r.p.Je)), 'rad/s', 2], ['m', '2,5666', r => (r.p.Ra * r.p.Je + r.p.La * r.p.fe) / 2 / Math.sqrt(r.p.La * r.p.Je * (r.p.Km * r.p.Ke + r.p.Ra * r.p.fe)), '', 4]] },
+    { m: 'la', t: 'II-2 : valeurs de A pour la stabilité', q: 'Appliquer Routh à la boucle fermée. Réglage chargé : A = 12 000, tout près de la limite.', c: { K2: 12000 }, r: [['A maximal', '12 166', r => r.c.K2 * 10 ** (r.M.gm / 20), '', 0], ['ω de l’oscillation limite', 'non demandé', r => r.M.wp, 'rad/s', 1]] },
+    { m: 'sl', t: 'II-3a : dépassement de 9 %', q: 'On néglige La. Quel gain A donne D = 9 % ?', c: { K2: 312.7 }, r: [['m nécessaire', 'D = e^(−πm/√(1−m²)) = 0,09', () => { const l = Math.log(0.09); return -l / Math.hypot(Math.PI, l); }, '', 3], ['A', 'non chiffré dans la correction', r => { const l = Math.log(0.09), m = -l / Math.hypot(Math.PI, l), q = r.p.Km * r.p.Ke + r.p.Ra * r.p.fe; return q * q / (4 * m * m * r.p.Ra * r.p.Je * r.p.n * r.p.k * r.p.Km); }, '', 0], ['D mesuré sur la courbe', '9 %', r => mt(r).D * 100, '%', 1]] },
+    { m: 'sl', t: 'II-3b : entrée rampe 0,3/p²', q: 'Erreur ε = αd − α en régime permanent, puis valeurs d’équilibre.', c: { K2: 312.7, type: 'rampe', C: 0.3 }, T: 1.5, r: [['ε', 'non chiffré dans la correction', r => E.errs(r.B, 0.3)[1], 'rad', 4], ['ωm à l’équilibre', 'Ωc/n', r => r.R.s.at(-1).wm, 'rad/s', 2], ['ec', 'Ke·ωm', r => r.R.s.at(-1).ec, 'V', 3], ['ia', 'fe·ωm/Km', r => r.R.s.at(-1).Im, 'A', 3], ['ea', 'Ra·ia + ec', r => r.R.s.at(-1).Um, 'V', 3]] }],
+  rad: [
+    { t: 'E1 : inertie et moteur', q: 'Inertie ramenée à l’arbre moteur, gain et constante de temps de F₁(p).', c: {}, r: [['j', '0,02 kg·m²', r => SYS.rad.J(r.p), 'kg·m²', 3], ['Gain 1/Ke', '2', r => 1 / r.p.Kv, '', 2], ['Constante de temps', '0,04 s', r => r.p.Ri * SYS.rad.J(r.p) / r.p.Kv ** 2, 's', 3]] },
+    { t: 'TP, question 9 : α = 200 V/rad', q: 'Échelon de 2 rad, réponse apériodique.', c: { K2: 200 }, r: [['Temps de réponse à 5 %', '≈ 0,66 s', r => mt(r).t5, 's', 2], ['Dépassement', '0', r => mt(r).D * 100, '%', 0]] },
+    { t: 'TP, question 10 : α = 5000 V/rad', q: 'Échelon de 2 rad, réponse très oscillante.', c: { K2: 5000 }, r: [['Dépassement', '44 %', r => mt(r).D * 100, '%', 0], ['Valeur du pic', '2,887 rad à 0,065 s', r => mt(r).yp, 'rad', 3], ['Temps de réponse à 5 %', '≈ 0,21 s', r => mt(r).t5, 's', 2]] },
+    { t: 'E2-2 : temps de réponse minimal', q: 'Régler α pour z = 0,69.', c: { K2: 658 }, r: [['α', '658 V/rad', r => { const t = r.p.Ri * SYS.rad.J(r.p) / r.p.Kv ** 2; return 1 / (4 * 0.69 ** 2 * t) * r.p.Kv * r.p.r / r.p.A; }, 'V/rad', 0], ['Temps de réponse à 5 %', '≈ 0,17 s (abaque)', r => mt(r).t5, 's', 2]] },
+    { t: 'E2-3 : erreur de traînage', q: 'L’avion tourne à Ω₀ = 0,5 rad/s : entrée en rampe.', c: { K2: 658, type: 'rampe', C: 0.5 }, r: [['Erreur de poursuite', '0,04 rad', r => E.errs(r.B, 0.5)[1], 'rad', 3]] },
+    { t: 'E3 : retour tachymétrique', q: 'α et β pour une erreur de 0,02 rad et un temps de réponse minimal.', c: { K2: 2450, type: 'rampe', C: 0.5 }, p: { be: 0.05 }, r: [['Erreur de poursuite', '0,02 rad', r => E.errs(r.B, 0.5)[1], 'rad', 3], ['Amortissement z', '0,69', r => E.second(r.B).m, '', 2], ['Temps de réponse à 5 %', '≈ 0,09 s', r => { const c = Object.assign({}, r.c, { type: 'echelon', C: 2 }); return E.measure(E.run(r.S, r.p, c, 'g', 0.6, 0.0002), c, 2).t5; }, 's', 2]] }],
+  rob: [
+    { m: 'A', t: 'A-2 : marge de phase de 45°', q: 'Quel gain K ?', c: { K2: 7.55 }, r: [['K', 'à trouver', r => r.c.K2 * E.facPM(r.F, 45), '', 2], ['Marge avec K = 7,55', '45°', r => r.M.pm, '°', 1]] },
+    { m: 'A', t: 'A-3 et A-4 : marge de gain et Routh', q: 'La phase tend vers −180° sans jamais la couper.', c: { K2: 50 }, r: [['Marge de gain', 'infinie : 10 dB est impossible', r => r.M.gm, 'dB', 1], ['Conclusion', 'stable pour tout K > 0', r => E.poles(r.B.D).every(q => q.st > 0) ? 'stable, même à K = 50' : 'instable', '', 0]] },
+    { m: 'B', t: 'B-2 : marge de phase de 45°', q: 'Même question pour le modèle de classe 1.', c: { K2: 6.69 }, r: [['K', 'à trouver', r => r.c.K2 * E.facPM(r.F, 45), '', 2], ['Erreur de position', 'classe 1 : 0', r => E.errs(r.B, 1)[0], '', 2]] },
+    { m: 'B', t: 'B-3 : marge de gain de 10 dB', q: 'Quel gain K ?', c: { K2: 9.49 }, r: [['K', 'à trouver', r => r.c.K2 * E.facGM(r.F, 10), '', 2], ['Marge avec K = 9,49', '10 dB', r => r.M.gm, 'dB', 1]] },
+    { m: 'B', t: 'B-4 : Routh', q: 'Condition de stabilité stricte. Réglage chargé : K = 30, juste la limite.', c: { K2: 30 }, T: 4, r: [['K maximal', '0 < K < 30', r => r.c.K2 * 10 ** (r.M.gm / 20), '', 1]] }],
+  dro: [
+    { t: 'Essai 1 : P seul', q: 'Le drone rebondit longtemps autour de la consigne.', c: { sD: 0, K2: 6, sat: 0 }, T: 12, r: [['K₂ maximal', 'b(m + bτm)/(mτm) = 12,3', r => r.c.K2 * 10 ** (r.M.gm / 20), 'N/m', 1], ['Marge de phase', 'faible', r => r.M.pm, '°', 1]] },
+    { t: 'Essai 2 : PD', q: 'L’action dérivée freine avant d’arriver.', c: {}, r: [['Marge de phase', 'nettement meilleure', r => r.M.pm, '°', 1], ['Dépassement', 'faible', r => mt(r).D * 100, '%', 1]] },
+    { t: 'Essai 3 : le vent, sans action I', q: 'Un vent de 3 N appuie : il reste une erreur égale à F/K₂.', c: { dOn: 1 }, r: [['Erreur due au vent', '3/6 = 0,5 m', r => r.c.C - r.R.s.at(-1).y, 'm', 2]] },
+    { t: 'Essai 4 : PID', q: 'L’action intégrale annule l’erreur due au vent.', c: { dOn: 1, sI: 1, Ti: 1.5 }, T: 20, r: [['Erreur due au vent', '0', r => r.c.C - r.R.s.at(-1).y, 'm', 2]] }],
+  lib: [
+    { t: 'Examen 2020, Ex 3 : K = 19', q: 'G(p) = 1/(2p² + 3p + 1), erreur ramenée à 5 %.', p: { num: [1], den: [2, 3, 1] }, c: { K2: 19 }, T: 6, r: [['Erreur statique', '0,05', r => E.errs(r.B, 1)[0], '', 3], ['m', '0,237', r => E.second(r.B).m, '', 3], ['Dépassement', '46,4 %', r => mt(r).D * 100, '%', 1]] },
+    { t: 'Examen 2025, Ex 3 : zéro positif', q: 'G(p) = 0,5(1 − p)/((p + 1)(1 + 0,5p)), K = 2,12.', p: { num: [-0.5, 0.5], den: [0.5, 1.5, 1] }, c: { K2: 2.124 }, T: 20, r: [['Marge de gain', '3 dB', r => r.M.gm, 'dB', 1], ['Marge de phase', '89°', r => r.M.pm, '°', 1]] },
+    { t: 'Examen 2024, Ex 2 : classe 1', q: 'Boucle ouverte 3/(p(p² + 2p + 2)), ici avec retour unitaire.', p: { num: [3], den: [1, 2, 2, 0] }, c: { K2: 1 }, T: 40, r: [['Marge de gain', '2,5 dB', r => r.M.gm, 'dB', 1]] }]
+};
+if (typeof module !== 'undefined') module.exports = { SYS, EXO, CTL };
+
+</script>
+<script>
+/* Graphes sur canvas : temporel, Bode, Nyquist, Black, plan des pôles. */
+const nf = (x, d = 3) => {
+  if (x === null || x === undefined || Number.isNaN(x)) return '–'; if (!isFinite(x)) return x > 0 ? '∞' : '−∞';
+  const a = Math.abs(x); let s;
+  if (a !== 0 && (a < 1e-3 || a >= 1e6)) { const e = Math.floor(Math.log10(a)), m = +(x / 10 ** e).toPrecision(d); s = `${m}·10${String(e).replace(/[-\d]/g, c => ({ '-': '⁻' })[c] || '⁰¹²³⁴⁵⁶⁷⁸⁹'[c])}`; }
+  else { s = String(+x.toPrecision(Math.max(d, a >= 1 ? Math.floor(Math.log10(a)) + 1 : 1))); }
+  s = s.replace('.', ',').replace('-', '−'); if (a >= 1e4 && a < 1e6) s = s.replace(/(\d)(?=(\d{3})+(,|$))/, '$1\u202f'); return s;
+};
+const Chart = (() => {
+  let cache = {}; const probe = document.createElement('i'); probe.hidden = true; document.documentElement.append(probe);
+  const col = n => cache[n] || (probe.style.color = `var(--${n})`, cache[n] = getComputedStyle(probe).color);
+  const reset = () => { cache = {}; };
+  const nice = (a, b, n) => { const r = (b - a) / n, e = 10 ** Math.floor(Math.log10(r)), q = r / e, st = (q < 1.5 ? 1 : q < 3.5 ? 2 : q < 7.5 ? 5 : 10) * e, o = []; for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + st * 1e-9; v += st) o.push(Math.abs(v) < st * 1e-9 ? 0 : v); return o; };
+  const FT = '"IBM Plex Sans",system-ui,sans-serif';
+  const draw = (cv, o, hv) => {
+    const W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return; const D = Math.min(devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(W * D) || cv.height !== Math.round(H * D)) { cv.width = Math.round(W * D); cv.height = Math.round(H * D); }
+    const g = cv.getContext('2d'), m = o.m || [54, 14, 14, 34], x0 = m[0], x1 = W - m[2], y0 = H - m[3], y1 = m[1]; cv._o = o;
+    let [xa, xb] = o.x, [ya, yb] = o.y;
+    if (o.eq) { const u = Math.max((xb - xa) / (x1 - x0), (yb - ya) / (y0 - y1)), cx = (xa + xb) / 2, cy = (ya + yb) / 2; xa = cx - u * (x1 - x0) / 2; xb = cx + u * (x1 - x0) / 2; ya = cy - u * (y0 - y1) / 2; yb = cy + u * (y0 - y1) / 2; }
+    const lg = o.xlog, X = v => lg ? x0 + (Math.log10(v) - Math.log10(xa)) / (Math.log10(xb) - Math.log10(xa)) * (x1 - x0) : x0 + (v - xa) / (xb - xa) * (x1 - x0), Y = v => y0 - (v - ya) / (yb - ya) * (y0 - y1);
+    cv._X = p => lg ? 10 ** (Math.log10(xa) + (p - x0) / (x1 - x0) * (Math.log10(xb) - Math.log10(xa))) : xa + (p - x0) / (x1 - x0) * (xb - xa); cv._b = [x0, x1, y1, y0];
+    g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); g.font = `12.5px ${FT}`; g.lineJoin = 'round';
+    const ln = (a, b, c, d, k, w = 1, ds) => { g.strokeStyle = k; g.lineWidth = w; g.setLineDash(ds || []); g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); g.setLineDash([]); };
+    const grid = col('grid'), ink = col('ink'), soft = col('soft');
+    (o.bands || []).forEach(b => { g.fillStyle = b.c; g.globalAlpha = b.a || 0.12; g.fillRect(x0, Y(b.y[1]), x1 - x0, Y(b.y[0]) - Y(b.y[1])); g.globalAlpha = 1; });
+    g.fillStyle = soft; g.textAlign = 'center';
+    if (lg) { const p = Math.ceil(Math.log10(xa) - 1e-9), q = Math.floor(Math.log10(xb) + 1e-9), many = (q - p) * 46 > x1 - x0 ? 2 : 1; for (let e = p - 1; e <= q; e++) for (let k = 1; k < 10; k++) { const v = k * 10 ** e; if (v < xa * 0.999 || v > xb * 1.001) continue; ln(X(v), y0, X(v), y1, grid, k === 1 ? 1.4 : 0.6); if (k === 1 && (e - p) % many === 0 && !o.nox) g.fillText(e >= -2 && e <= 3 ? nf(v, 2) : `10${String(e).replace(/[-\d]/g, c => ({ '-': '⁻' })[c] || '⁰¹²³⁴⁵⁶⁷⁸⁹'[c])}`, X(v), y0 + 17); } }
+    else (o.tx || nice(xa, xb, Math.max(3, (x1 - x0) / 80))).forEach(v => { if (v < xa - 1e-9 || v > xb + 1e-9) return; ln(X(v), y0, X(v), y1, grid); if (!o.nox) g.fillText(nf(v, 4), X(v), y0 + 17); });
+    g.textAlign = 'right'; (o.ty ? o.ty.filter(v => v >= ya && v <= yb) : nice(ya, yb, Math.max(3, (y0 - y1) / 44))).forEach(v => { ln(x0, Y(v), x1, Y(v), grid); g.fillText(nf(v, 4), x0 - 7, Y(v) + 4); });
+    ln(x0, y0, x1, y0, soft, 1.2); ln(x0, y0, x0, y1, soft, 1.2);
+    g.fillStyle = soft; g.textAlign = 'right'; if (o.xl) g.fillText(o.xl, x1, y0 + 31); g.textAlign = 'left'; if (o.yl) { g.font = `600 13px ${FT}`; g.fillStyle = ink; g.fillText(o.yl, x0, y1 - 7); g.font = `12.5px ${FT}`; }
+    g.save(); g.beginPath(); g.rect(x0, y1, x1 - x0, y0 - y1); g.clip();
+    (o.pre || (() => {}))(g, X, Y, { ln, col });
+    (o.hl || []).forEach(h => ln(x0, Y(h.y), x1, Y(h.y), h.c, h.w || 1.5, h.d)); (o.vl || []).forEach(v => ln(X(v.x), y0, X(v.x), y1, v.c, v.w || 1.5, v.d));
+    (o.s || []).forEach(s => { g.strokeStyle = s.c; g.lineWidth = s.w || 2; g.setLineDash(s.d || []); g.globalAlpha = s.a || 1; g.beginPath(); let up = true; for (let i = 0; i < s.x.length; i++) { const u = X(s.x[i]), v = Y(s.y[i]); if (!isFinite(u) || !isFinite(v) || s.brk && s.brk(i)) { up = true; continue; } const vv = Math.max(-4000, Math.min(4000, v)), uu = Math.max(-4000, Math.min(4000, u)); up ? g.moveTo(uu, vv) : g.lineTo(uu, vv); up = false; } g.stroke(); g.setLineDash([]); g.globalAlpha = 1; });
+    (o.post || (() => {}))(g, X, Y, { ln, col });
+    (o.dots || []).forEach(p => { g.fillStyle = p.c; g.beginPath(); g.arc(X(p.x), Y(p.y), p.r || 5, 0, 7); g.fill(); });
+    g.restore();
+    // Étiquettes avec trait de rappel, comme les curseurs du logiciel de TP
+    (o.pts || []).forEach(p => {
+      const u = X(p.x), v = Y(p.y), L = p.t, w = Math.max(...L.map(t => g.measureText(t).width)) + 16, h = 17 * L.length + 9; if (u < x0 - 2 || u > x1 + 2 || v < y1 - 30 || v > y0 + 30) return;
+      const bx = Math.max(x0 + 4, Math.min(x1 - w - 4, u + (p.dx ?? 26))), by = Math.max(y1 + 4, Math.min(y0 - h - 4, v + (p.dy ?? 26)));
+      ln(u, v, bx + (bx > u ? 0 : w), by + h / 2, p.c, 1.2); g.fillStyle = p.c; g.beginPath(); g.arc(u, v, 4.5, 0, 7); g.fill(); g.fillStyle = col('bg'); g.strokeStyle = p.c; g.lineWidth = 1.5; g.beginPath(); g.rect(bx, by, w, h); g.fill(); g.stroke(); g.fillStyle = ink; g.textAlign = 'left'; L.forEach((t, i) => g.fillText(t, bx + 8, by + 17 + 17 * i));
+    });
+    if (hv && o.tip && hv.x > x0 && hv.x < x1) { const T = o.tip(cv._X(hv.x), hv, X, Y); if (T) { const L = T.t, w = Math.max(...L.map(t => g.measureText(t).width)) + 16, h = 17 * L.length + 9, u = T.x !== undefined ? X(T.x) : hv.x; if (!T.nov) ln(u, y0, u, y1, soft, 1, [3, 3]); if (T.y !== undefined) { g.fillStyle = ink; g.beginPath(); g.arc(u, Y(T.y), 4, 0, 7); g.fill(); } const bx = u + 12 + w > x1 ? u - w - 12 : u + 12, by = Math.max(y1 + 2, Math.min(y0 - h - 2, hv.y - h - 8)); g.fillStyle = ink; g.fillRect(bx, by, w, h); g.fillStyle = col('bg'); g.textAlign = 'left'; L.forEach((t, i) => g.fillText(t, bx + 8, by + 17 + 17 * i)); } }
+    if (!cv._h) { cv._h = 1; const mv = e => { const b = cv.getBoundingClientRect(); draw(cv, cv._o, { x: e.clientX - b.left, y: e.clientY - b.top }); (cv._o.hov || (() => {}))(cv._X(e.clientX - b.left)); }; cv.addEventListener('pointermove', mv); cv.addEventListener('pointerdown', mv); cv.addEventListener('pointerleave', () => { draw(cv, cv._o); (cv._o.hov || (() => {}))(null); }); }
+  };
+  return { draw, col, reset, nice };
+})();
+
+</script>
+<script>
+/* Partie opérative animée : une scène 3D par système, et une vue 2D de secours. */
+const Scene = (() => {
+  let T, ren, cam, scn, cur, id, box, A = { th: 0.75, ph: 1.12, r: 9, at: [0, 0, 0] }, ok = false; const C = { r: 0xd3193f, t: 0x00806f, o: 0xf28a45, b: 0x6cc4e6, w: 0xfbf9ff, g: 0x8d86a3, d: 0x37304f, y: 0xffd65a, l: 0xcfc6ea };
+  const mt = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: new T.Color(c).convertSRGBToLinear(), roughness: 0.55, metalness: 0.08 }, o));
+  const ms = (g, c, x = 0, y = 0, z = 0, o) => { const m = new T.Mesh(g, c.isMaterial ? c : mt(c, o)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; };
+  const bx = (a, b, c, k, x, y, z, o) => ms(new T.BoxGeometry(a, b, c), k, x, y, z, o), cy = (r, h, k, x, y, z, r2, n = 48, o) => ms(new T.CylinderGeometry(r2 ?? r, r, h, n), k, x, y, z, o);
+  const X = m => { m.rotation.z = Math.PI / 2; return m; }, gr = (...a) => { const g = new T.Group(); a.forEach(m => g.add(m)); return g; };
+  const gear = (r, n, h, k) => { const g = gr(cy(r, h, k)); for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI, t = bx(0.16, h, 2.2 * r / n, k, Math.cos(a) * (r + 0.05), 0, Math.sin(a) * (r + 0.05)); t.rotation.y = -a; g.add(t); } return g; };
+  const arrow = (k, l, w = 0.05) => { const g = gr(X(cy(w, l, k, l / 2, 0, 0)), (() => { const c = ms(new T.ConeGeometry(w * 3, w * 7, 20), k, l + w * 3, 0, 0); c.rotation.z = -Math.PI / 2; return c; })()); return g; };
+  const dish = (r, k) => { const p = []; for (let i = 0; i <= 24; i++) { const q = r * i / 24; p.push(new T.Vector2(q, 0.32 * q * q / r)); } const m = ms(new T.LatheGeometry(p, 64), mt(k, { side: T.DoubleSide, roughness: 0.4 })); const g = gr(m, ms(new T.TorusGeometry(r, 0.045, 10, 64), C.g, 0, 0.32 * r, 0)); g.children[1].rotation.x = Math.PI / 2; const f = r * 0.8; for (let i = 0; i < 3; i++) { const a = i * 2.094, s = cy(0.025, 1, C.g), u = new T.Vector3(Math.cos(a) * r * 0.92, 0.27 * r, Math.sin(a) * r * 0.92), v = new T.Vector3(0, f, 0); s.scale.y = u.distanceTo(v); s.position.copy(u).add(v).multiplyScalar(0.5); s.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), v.clone().sub(u).normalize()); g.add(s); } g.add(cy(0.13, 0.26, C.o, 0, f, 0)); return g; };
+
+  const MK = {
+    mcc: () => {
+      A = { th: 0.98, ph: 1.17, r: 8.6, at: [-0.5, 0.98, 0] }; const g = new T.Group(); g.add(bx(5.4, 0.28, 2.7, C.d, -0.75, 0.14, 0));
+      g.add(X(cy(0.8, 1.9, 0xe8879d, -1.75, 1.25, 0)), X(cy(0.84, 0.16, C.g, -0.85, 1.25, 0)), X(cy(0.84, 0.16, C.g, -2.65, 1.25, 0)), bx(0.7, 0.32, 0.6, C.o, -1.75, 2.1, 0), bx(1.5, 0.5, 1.2, C.g, -1.75, 0.45, 0)); for (let i = 0; i < 5; i++) g.add(X(cy(0.83, 0.05, 0xcf6c84, -2.3 + i * 0.27, 1.25, 0)));
+      const rot = gr(X(cy(0.1, 4.6, C.l, -1.2, 0, 0)), X(cy(1.05, 0.2, C.w, 0.9, 0, 0))); rot.position.y = 1.25; for (let i = 0; i < 24; i++) { const a = i / 24 * 2 * Math.PI, m = bx(0.02, i % 6 ? 0.12 : 0.22, 0.035, C.d, 1.01, Math.cos(a) * 0.93, Math.sin(a) * 0.93); m.rotation.x = a; rot.add(m); }
+      const pt = bx(0.05, 0.98, 0.1, C.r, 1.03, 0.45, 0); rot.add(pt, X(cy(0.16, 0.12, C.r, 1.05, 0, 0))); g.add(rot);
+      const ref = gr(bx(0.05, 0.42, 0.13, C.t, 1.02, 1.27, 0)); ref.position.y = 1.25; g.add(ref, bx(0.5, 1.0, 0.36, 0xe0637f, 0.9, 0.78, 1.0), X(cy(0.42, 0.55, C.b, -3.05, 1.25, 0)));
+      return { g, up: (s, c, m) => { rot.rotation.x = s.th; ref.visible = m === 'pos'; ref.rotation.x = s.C; } };
+    },
+    ant: () => {
+      A = { th: 0.7, ph: 1.12, r: 8.4, at: [0.25, 1.55, 0] }; const g = new T.Group(); g.add(cy(1.5, 0.3, C.d, 0, 0.15, 0, 1.4), cy(0.5, 0.75, C.g, 0, 0.6, 0));
+      const big = gear(1.15, 40, 0.22, C.o); big.position.y = 1.02; const pin = gear(0.2, 8, 0.24, C.d); pin.position.set(1.45, 1.02, 0); g.add(pin, cy(0.34, 0.72, 0xe8879d, 1.45, 0.5, 0), cy(0.05, 0.5, C.l, 1.45, 0.95, 0));
+      const top = gr(big, cy(0.42, 0.9, C.w, 0, 1.55, 0, 0.3), bx(0.9, 0.3, 0.5, C.g, 0.05, 2.05, 0)); const d = dish(1.55, C.w); d.position.set(0.2, 2.35, 0); d.rotation.z = -1.15; top.add(d); g.add(top);
+      const a = arrow(C.t, 2.5), b = arrow(C.r, 2.2); a.position.y = 0.03; b.position.y = 0.09; const w = gr(arrow(C.b, 1.1, 0.06)); w.position.set(-3.4, 2.7, 0.8); g.add(a, b, w);
+      return { g, up: (s, c) => { top.rotation.y = s.y; b.rotation.y = s.y; a.rotation.y = s.C; pin.rotation.y = -s.y * 5.75; w.visible = !!c.dOn; } };
+    },
+    rad: () => {
+      A = { th: 0.95, ph: 1.05, r: 13.2, at: [1.2, 1.9, 0] }; const g = new T.Group(); g.add(cy(2.2, 0.35, C.d, 0, 0.17, 0, 1.95), cy(1.3, 0.8, C.g, 0, 0.7, 0, 1.1));
+      const top = gr(cy(1.05, 0.35, C.o, 0, 1.25, 0), bx(0.4, 1.3, 1.5, C.w, 0, 2, 0)), d = dish(1.7, C.w); d.position.set(0.3, 2.6, 0); d.rotation.z = -1.25; top.add(d, bx(0.9, 0.5, 0.8, C.d, -0.65, 2.5, 0));
+      const bm = new T.Mesh(new T.ConeGeometry(0.75, 6.6, 40, 1, true), new T.MeshBasicMaterial({ color: new T.Color(C.y).convertSRGBToLinear(), transparent: true, opacity: 0.42, side: T.DoubleSide, depthWrite: false })), hb = new T.Group(); bm.rotation.z = Math.PI / 2; bm.position.x = 3.5; hb.position.set(0.3, 2.6, 0); hb.rotation.z = 0.32; hb.add(bm); top.add(hb); g.add(top);
+      const pl = gr(X(cy(0.15, 1.5, C.t, 0, 0, 0, 0.09)), bx(0.45, 0.05, 2.1, C.t, 0.05, 0, 0), bx(0.28, 0.05, 0.8, C.t, -0.65, 0.05, 0), bx(0.3, 0.45, 0.05, C.t, -0.65, 0.25, 0)), hp = new T.Group(); pl.position.set(6.6, 4.65, 0); pl.rotation.y = Math.PI / 2; hp.add(pl); g.add(hp);
+      const b = arrow(C.r, 2.9, 0.06), a = arrow(C.t, 3.3, 0.06); b.position.y = 0.42; a.position.y = 0.38; g.add(a, b);
+      return { g, up: s => { top.rotation.y = s.y; b.rotation.y = s.y; hp.rotation.y = a.rotation.y = s.C; } };
+    },
+    rob: () => {
+      A = { th: 1.25, ph: 1.12, r: 9.6, at: [1, 0.7, 0] }; const g = new T.Group(); for (let i = -5; i <= 6; i++) { g.add(bx(0.97, 0.08, 2.6, i % 2 ? 0xf3eefb : 0xe2d8f3, i + 0.5, -0.04, 0)); g.add(bx(0.04, 0.02, 0.5, C.d, i, 0.02, 1.15)); } g.add(bx(12, 0.015, 0.09, C.o, 0.5, 0.012, 0));
+      const wh = [], r = gr(bx(1.25, 0.45, 0.92, C.w, 0, 0.5, 0), bx(1.28, 0.1, 0.96, C.r, 0, 0.42, 0), bx(0.75, 0.55, 0.7, 0xe3b27a, -0.12, 1, 0), bx(0.77, 0.56, 0.1, C.b, -0.12, 1, 0), cy(0.06, 0.95, C.d, 0.5, 1.1, 0), bx(0.12, 0.36, 0.56, C.d, 0.52, 1.62, 0)); [[-0.16], [0.16]].forEach(([z]) => r.add(ms(new T.SphereGeometry(0.06, 16, 12), C.y, 0.6, 1.65, z)));
+      [[-0.4, 0.5], [0.4, 0.5], [-0.4, -0.5], [0.4, -0.5]].forEach(([x, z]) => { const w = gr(cy(0.24, 0.14, C.d), bx(0.36, 0.16, 0.06, C.l)); w.rotation.x = Math.PI / 2; const h = gr(w); h.position.set(x, 0.24, z); wh.push(w); r.add(h); }); g.add(r);
+      const f = gr(cy(0.04, 1.9, C.d, 0, 0.95, -1.05), bx(0.6, 0.38, 0.03, C.t, 0.3, 1.7, -1.05), cy(0.42, 0.03, C.t, 0, 0.03, 0)); g.add(f);
+      return { g, up: (s, c) => { r.position.x = s.y; f.position.x = s.C; wh.forEach(w => { w.rotation.y = -s.y / 0.24; }); g.rotation.z = c.dOn ? 0.05 : 0; } };
+    },
+    dro: () => {
+      A = { th: 0.8, ph: 1.2, r: 9.5, at: [0.3, 1.6, 0] }; const g = new T.Group(); g.add(cy(1.25, 0.08, C.d, 0, 0.04, 0), cy(0.95, 0.02, C.y, 0, 0.09, 0), bx(0.14, 5.3, 0.14, C.w, -1.9, 2.65, -0.6)); for (let i = 0; i <= 10; i++) g.add(bx(i % 2 ? 0.22 : 0.42, 0.03, 0.16, C.d, -1.8, i / 2 + 0.25, -0.58));
+      const pr = [], b = gr(bx(0.75, 0.2, 0.5, C.r, 0, 0, 0), ms(new T.SphereGeometry(0.17, 24, 16), C.d, 0.3, -0.12, 0), bx(0.5, 0.1, 0.34, C.w, 0, 0.14, 0)); [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([x, z], i) => { const a = bx(1.15, 0.07, 0.09, C.d, x * 0.42, 0.03, z * 0.42); a.rotation.y = -Math.atan2(z, x); const p = gr(bx(0.92, 0.02, 0.08, i % 2 ? C.o : C.t), cy(0.04, 0.08, C.d)); p.position.set(x * 0.8, 0.24, z * 0.8); pr.push(p); b.add(a, cy(0.09, 0.2, C.g, x * 0.8, 0.1, z * 0.8), p); }); [-0.28, 0.28].forEach(z => b.add(bx(0.7, 0.04, 0.04, C.d, 0, -0.28, z), bx(0.04, 0.24, 0.04, C.d, -0.2, -0.17, z), bx(0.04, 0.24, 0.04, C.d, 0.2, -0.17, z))); g.add(b);
+      const t = gr(ms(new T.TorusGeometry(1.5, 0.045, 12, 64), C.t)); t.children[0].rotation.x = Math.PI / 2; g.add(t); const w = gr(...[-0.9, 0, 0.9].map(x => { const a = arrow(C.b, 0.7, 0.05); a.rotation.z = -Math.PI / 2; a.position.set(x, 0, 0); return a; })); g.add(w); let q = 0;
+      return { g, up: (s, c, m, dt) => { b.position.y = Math.max(-0.05, s.y) + 0.42; t.position.y = s.C + 0.25; q += dt * (26 + 1.6 * (s.F || 0)); pr.forEach((p, i) => { p.rotation.y = (i % 2 ? 1 : -1) * q; }); w.visible = !!c.dOn; w.position.y = b.position.y + 1.7; } };
+    },
+    lib: () => {
+      A = { th: 0.5, ph: 1.2, r: 8.5, at: [0, 0.9, 0] }; const g = new T.Group(); g.add(bx(7.4, 0.25, 1.2, C.d, 0, 0.12, 0), bx(7, 0.1, 0.5, C.w, 0, 0.3, 0)); for (let i = -12; i <= 12; i++) g.add(bx(0.03, 0.03, i % 4 ? 0.25 : 0.48, C.d, i * 0.27, 0.36, 0));
+      const s0 = gr(ms(new T.SphereGeometry(0.42, 40, 28), C.r, 0, 0.8, 0)), t = gr(cy(0.05, 1.7, C.t, 0, 1.1, -0.35), bx(0.5, 0.32, 0.04, C.t, 0.25, 1.8, -0.35)); g.add(s0, t);
+      return { g, up: (s, c) => { const q = 2 / (Math.abs(c.C) || 1), k = v => Math.max(-3.4, Math.min(3.4, v * q)); s0.position.x = k(s.y); t.position.x = k(s.C); s0.children[0].rotation.z = -s0.position.x / 0.42; } };
+    }
+  };
+  const size = () => { if (!ok) return; const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return; ren.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+  const init = b => {
+    box = b; T = window.THREE; if (!T) return false; const cv = b.querySelector('canvas.gl');
+    try { ren = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); } catch { return false; }
+    ren.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.outputEncoding = T.sRGBEncoding;
+    cam = new T.PerspectiveCamera(34, 1, 0.1, 100); scn = new T.Scene(); scn.add(new T.HemisphereLight(0xffffff, 0xb9a3c9, 0.78)); const s = new T.DirectionalLight(0xfff1e0, 0.95); s.position.set(5, 9, 6); s.castShadow = true; s.shadow.mapSize.set(1024, 1024); Object.assign(s.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 }); s.shadow.radius = 4; scn.add(s);
+    const f = new T.Mesh(new T.PlaneGeometry(60, 60), new T.ShadowMaterial({ opacity: 0.2 })); f.rotation.x = -Math.PI / 2; f.position.y = -0.09; f.receiveShadow = true; scn.add(f);
+    let g = null; cv.addEventListener('pointerdown', e => { g = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); }); cv.addEventListener('pointermove', e => { if (!g) return; A.th += (e.clientX - g[0]) * 0.008; A.ph = Math.max(0.25, Math.min(1.5, A.ph - (e.clientY - g[1]) * 0.006)); g = [e.clientX, e.clientY]; }); ['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => { g = null; }));
+    ok = true; const roB = new ResizeObserver(size); roB.observe(b); return true;
+  };
+  const set = k => { id = k; if (!ok) return; if (cur) { scn.remove(cur.g); cur.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); } cur = MK[k](); scn.add(cur.g); size(); };
+  const frame = (s, c, m, dt) => { if (!ok || !cur) return; cur.up(s, c, m, dt); const p = A.at, r = A.r * (cam.aspect < 1.1 ? 1.1 / Math.max(cam.aspect, 0.6) : 1); cam.position.set(p[0] + r * Math.sin(A.ph) * Math.sin(A.th), p[1] + r * Math.cos(A.ph), p[2] + r * Math.sin(A.ph) * Math.cos(A.th)); cam.lookAt(p[0], p[1], p[2]); ren.render(scn, cam); };
+
+  // Vue 2D : cadran pour les angles et la vitesse, règle pour les positions
+  const flat = (cv, s, c, S, mode) => {
+    const W = cv.clientWidth, H = cv.clientHeight, D = Math.min(devicePixelRatio || 1, 2); if (!W) return; if (cv.width !== W * D) { cv.width = W * D; cv.height = H * D; } const g = cv.getContext('2d'), k = Chart.col, ink = k('ink'), red = k('mes'), teal = k('con'); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); g.lineCap = 'round';
+    const L = (a, b, x, y, q, w) => { g.strokeStyle = q; g.lineWidth = w; g.beginPath(); g.moveTo(a, b); g.lineTo(x, y); g.stroke(); }, tx = (t, x, y, q, al = 'center') => { g.fillStyle = q; g.textAlign = al; g.font = '600 14px "IBM Plex Sans",sans-serif'; g.fillText(t, x, y); }, u = S.yu(mode);
+    if (['mcc', 'ant', 'rad'].includes(S.id)) { const x = W / 2, y = H / 2 + 6, r = Math.min(W, H) * 0.38, v = S.id === 'mcc' && mode === 'vit', f = a => v ? -2.4 + a / (1.5 * Math.abs(c.C) || 1) * 4.8 : a; g.strokeStyle = ink; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.2832, q = i % 6 ? 0.92 : 0.84; L(x + Math.sin(a) * r * q, y - Math.cos(a) * r * q, x + Math.sin(a) * r * 0.97, y - Math.cos(a) * r * 0.97, ink, 2); } const pt = (a, q, l, w) => L(x, y, x + Math.sin(a) * r * l, y - Math.cos(a) * r * l, q, w); pt(f(s.C), teal, 0.8, 7); pt(f(s.y), red, 0.72, 5); g.fillStyle = ink; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); }
+    else { const V = S.id === 'dro', q = 1.6 * Math.max(Math.abs(c.C), 0.1), a = V ? H - 40 : 40, b = V ? 30 : W - 40, lo = V ? 0 : Math.min(0, c.C) * 1.3 - (c.C < 0 ? 0 : 0.2 * q), hi = lo + q * 1.05, p = z => a + (z - lo) / (hi - lo) * (b - a), m = V ? W / 2 : H / 2 + 20; V ? L(m, a, m, b, ink, 3) : L(a, m, b, m, ink, 3); Chart.nice(lo, hi, 7).forEach(z => { if (V) { L(m - 8, p(z), m + 8, p(z), ink, 2); tx(nf(z), m - 18, p(z) + 5, ink, 'right'); } else { L(p(z), m - 8, p(z), m + 8, ink, 2); tx(nf(z), p(z), m + 28, ink); } }); const zc = p(s.C), zy = Math.max(Math.min(a, b) - 20, Math.min(Math.max(a, b) + 20, p(s.y))); if (V) { L(m + 12, zc, m + 110, zc, teal, 5); g.fillStyle = red; g.fillRect(m + 30, zy - 9, 64, 18); L(m + 20, zy - 14, m + 104, zy - 14, red, 4); } else { L(zc, m - 90, zc, m - 10, teal, 5); g.fillStyle = red; g.fillRect(zy - 26, m - 46, 52, 26); [-14, 14].forEach(d => { g.beginPath(); g.arc(zy + d, m - 16, 7, 0, 7); g.fillStyle = ink; g.fill(); }); } }
+    tx(`consigne ${nf(s.C)} ${u}`, 14, 22, teal, 'left'); tx(`mesure ${nf(s.y)} ${u}`, W - 14, 22, red, 'right');
+  };
+  return { init, set, frame, flat, size };
+})();
+
+</script>
+<script>
+/* Interface : réglages, synoptique, onglets, simulation en direct. */
+{
+  const $ = i => document.getElementById(i), KEY = 'labo-asserv-1', col = Chart.col;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const T = x => `<div class="tx" data-x="${esc(x)}"></div>`, tex = el => el.querySelectorAll('.tx').forEach(e => { try { katex.render(e.dataset.x, e, { displayMode: true, throwOnError: false }); } catch { e.textContent = e.dataset.x; } });
+  const TABS = [['syn', 'Synoptique'], ['tmp', 'Temporel'], ['frq', 'Bode, Nyquist, Black'], ['cal', 'Calculs et Routh'], ['mod', 'Modèle et circuit'], ['exo', 'Examens et TP']];
+  const TY = { echelon: 'Échelon constant', rampe: 'Rampe', impulsion: 'Impulsion', creneau: 'Créneau', sinus: 'Sinusoïde' };
+  const ICO = { mcc: '<rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 12h6M6 7V4h5v3M7 14l2-4 2 4"/>', ant: '<path d="M4 5c0 7 5 11 12 11L4 5zM11 11l6-6M9 15l-3 6M9 15l4 6"/><circle cx="18" cy="4" r="1"/>', rad: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/>', rob: '<rect x="4" y="8" width="16" height="9" rx="2"/><path d="M8 8V4h7v4"/><circle cx="8" cy="19" r="2"/><circle cx="16" cy="19" r="2"/>', dro: '<path d="M8 12h8M6 8l3 4-3 4M18 8l-3 4 3 4M3 8h6M15 8h6M3 16h6M15 16h6"/>', lib: '<path d="M4 12h16M8 6h8M7 18h10"/>' };
+  const st = { sys: 'mcc', tab: 'syn', mode: {}, c: {}, p: {}, T: {}, slow: {}, sig: 'u', loop: 1, v2: 0, asy: 1, bfc: 0, aba: 1 };
+  const key = () => st.sys + '/' + st.mode[st.sys], S = () => SYS[st.sys], M = () => st.mode[st.sys], c = () => st.c[key()], p = () => st.p[key()], TT = () => st.T[key()];
+  const ens = () => { const s = S(); st.mode[st.sys] ??= Object.keys(s.modes)[0]; if (!s.modes[M()]) st.mode[st.sys] = Object.keys(s.modes)[0]; st.c[key()] = Object.assign(s.ct(M()), st.c[key()]); st.p[key()] = Object.assign(s.ini(M()), st.p[key()]); st.T[key()] ??= s.T3; st.slow[st.sys] ??= s.slow; };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* stockage indisponible */ } };
+  let D = null, kept = [], zoom = 1, mk = null, sim = null, run = false, H = null, wait = 0, py = null, exoC = {};
+
+  // ---------- Calcul complet de la configuration ----------
+  const calc = () => {
+    const s = S(), m = M(), B = E.build(s, p(), c(), m), F = E.prep(B.L.n, B.L.d, B.T), R = E.run(s, p(), c(), m, TT(), s.dt), P = B.C.n.some(x => x) ? E.poles(B.D) : E.poles(B.L.d);
+    const nul = !B.C.n.some(x => x), st0 = P.some(q => q.st < 0) ? -1 : P.some(q => q.st === 0) ? 0 : 1;
+    D = { B, F, R, P, nul, st: st0, mg: E.margins(F), m: E.measure(R, c(), E.final(B, c())) };
+  };
+  let rq = 0; const upd = () => { save(); $('gmsg').textContent = ''; if (!rq) rq = requestAnimationFrame(() => { rq = 0; calc(); show(); }); };
+
+  // ---------- Réglages ----------
+  const LG = (v, a, b) => Math.log(Math.max(v, a) / a) / Math.log(b / a) * 1000, IL = (x, a, b) => +(a * (b / a) ** (x / 1000)).toPrecision(3);
+  const row = (k, l, nom, u, [a, b], lg, off) => { const v = get(k); if (lg && a <= 0) a = b / 5000; return `<div class="r${off ? ' off' : ''}"><label for="i-${k}">${l} <small>${nom}</small></label><span class="n"><input id="i-${k}" data-k="${k}" inputmode="decimal" autocomplete="off" value="${nf(v, 4)}">${u}</span><input type="range" aria-label="${esc(nom || l)}" data-r="${k}" data-a="${a}" data-b="${b}" ${lg ? 'data-g="1"' : ''} min="${lg ? 0 : a}" max="${lg ? 1000 : b}" step="${lg ? 1 : (b - a) / 500}" value="${lg ? LG(v, a, b) : v}"></div>`; };
+  const get = k => { const [o, i] = k.split('.'); return o === 'c' ? c()[i] : o === 'p' ? p()[i] : TT(); };
+  const put = (k, v) => { const [o, i] = k.split('.'); if (o === 'c') c()[i] = v; else if (o === 'p') p()[i] = v; else st.T[key()] = Math.max(20 * S().dt, Math.min(60, v)); };
+  const ck = (k, t, inv) => `<label class="ck"><input type="checkbox" id="k-${k}" data-ck="${k}" ${!!get('c.' + k) !== !!inv ? 'checked' : ''}> ${t}</label>`;
+  const sub = x => x.replace(/^(K|T|τ|S|ω|θ|N|U|I|A|e|i|C|Ω|R|L|f|J|j|v|a)([a-zA-Z0-9])$/, '$1<sub>$2</sub>');
+  const sets = () => {
+    const s = S(), m = M(), C = c(), g = s.rng(m), yu = s.yu(m), [pn, pu, pa, pb] = s.pert;
+    $('set').innerHTML = `<div class="grp"><h3>Consigne</h3><select id="ty" data-s="type" aria-label="Type de consigne" style="width:100%">${Object.entries(TY).map(([k, t]) => `<option value="${k}" ${C.type === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      ${row('c.C', 'C', C.type === 'rampe' ? 'pente' : C.type === 'impulsion' ? 'aire' : 'valeur', yu + (C.type === 'rampe' ? '/s' : C.type === 'impulsion' ? '·s' : ''), g.C)}${['creneau', 'sinus'].includes(C.type) ? row('c.per', 'Période', '', 's', [TT() / 40, TT()]) : ''}${row('c.repos', 'Valeur repos', 'avant le départ', yu, g.C)}${row('c.ret', 'Retard', 'avant le départ', 's', [0, TT() / 4])}${row('T', 'Durée', 'de l’essai', 's', [s.T3 / 20, s.T3 * 4], 1)}</div>
+      <div class="grp c"><h3>Correcteur PID <span class="tri">${[['sP', 'P'], ['sI', 'I'], ['sD', 'D']].map(([k, t]) => `<button data-t="${k}" aria-pressed="${!!C[k]}">${t}</button>`).join('')}</span></h3>
+      ${row('c.K2', s.gain, 'gain général', g.u, g.K2, 1)}${row('c.K1', 'K₁', 'proportionnel', '', [0, 5], 0, !C.sP)}${row('c.Ti', 'Ti', 'intégral', 's', g.Ti, 1, !C.sI)}${row('c.Td', 'Td', 'dérivé', 's', g.Td, 0, !C.sD)}${row('c.al', 'α', 'filtre de D', '', [1, 30], 0, !C.sD)}
+      ${ck('dM', 'D sur la mesure (bloc −1)')}</div>
+      <div class="grp o"><h3>Boucle et perturbation</h3>${ck('bo', 'Retour branché (boucle fermée)', 1)}${ck('sat', 'Limiter la commande')}${C.sat ? row('c.umax', 'Sr max', '', s.un, [0.1 * s.ct(m).umax, 4 * s.ct(m).umax], 1) : ''}${ck('dOn', 'Appliquer la perturbation')}${row('c.d', pn, C.dOn ? 'à 60 % de l’essai' : '', pu, [pa, pb], 0, !C.dOn)}<button id="def" style="margin-top:12px">Réglages d'origine</button></div>
+      <div class="grp"><h3>Procédé</h3>${st.sys === 'lib' ? `<label for="t-num"><b>Numérateur N(p)</b> <small>puissances décroissantes</small></label><input class="txt" id="t-num" value="${p().num.map(v => nf(v, 6)).join('  ')}"><label for="t-den" style="display:block;margin-top:8px"><b>Dénominateur D(p)</b></label><input class="txt" id="t-den" value="${p().den.map(v => nf(v, 6)).join('  ')}"><p id="lm" style="margin-top:8px;font-size:14px">Exemple : « 2 3 1 » veut dire 2p² + 3p + 1.</p>` : s.par.map(q => row('p.' + q.id, sub(q.tx), q.nom, q.u, [q.min, q.max], q.min > 0 && q.max / q.min > 15)).join('')}</div>`;
+    const X = $('mode'); X.innerHTML = Object.entries(s.modes).map(([k, t]) => `<option value="${k}" ${k === m ? 'selected' : ''}>${t}</option>`).join(''); X.parentElement.hidden = Object.keys(s.modes).length < 2; $('slow').value = st.slow[st.sys]; $('loop').checked = !!st.loop;
+  };
+  const sync = (k, from) => { const v = get(k), n = document.querySelector(`[data-k="${k}"]`), r = document.querySelector(`[data-r="${k}"]`); if (n && from !== n) n.value = nf(v, 4); if (r && from !== r) r.value = r.dataset.g ? LG(v, +r.dataset.a, +r.dataset.b) : v; };
+
+  // ---------- Synoptique ----------
+  const tsp = s => esc(s).replace(/_(\w)/g, '<tspan font-size="11" dy="4">$1</tspan><tspan dy="-4">\u200b</tspan>');
+  const synop = () => {
+    const s = S(), m = M(), C = c(), yu = s.yu(m), k = s.k ? s.k(p(), m) : 1, g = s.rng(m);
+    const tx = (x, y, t, cl = '', an = 'start') => `<text x="${x}" y="${y}" class="${cl}" text-anchor="${an}">${tsp(t)}</text>`, w = d => `<path class="w" d="${d}"/>`, a = d => `<path class="w" d="${d}" marker-end="url(#fl)"/>`;
+    const bk = (x, y, W, h, k, L, cl = '') => `<g class="${k ? 'blk' : ''}" ${k ? `data-f="${k}"` : ''}><rect class="sh" x="${x + 4}" y="${y + 4}" width="${W}" height="${h}" rx="6"/><rect class="bk ${cl}" x="${x}" y="${y}" width="${W}" height="${h}" rx="6"/>${L.map((t, i) => tx(x + 10, y + 23 + 22 * i, t)).join('')}</g>`;
+    const pb = (x, y, id, t, dy = -14) => `<g class="pb ${st.sig === id ? 'on' : ''}" data-p="${id}" tabindex="0" role="button" aria-label="Observer ${esc(t)}"><rect x="${x - 18}" y="${y - 32}" width="36" height="58" fill="transparent"/><circle cx="${x}" cy="${y}" r="8"/>${tx(x, y + dy, t, '', 'middle')}<text id="lv-${id}" class="v" x="${x}" y="${y + 24}" text-anchor="middle"></text></g>`;
+    const sw = (x, y, k, on, t) => `<g class="sw ${on ? '' : 'off'}" data-sw="${k}" tabindex="0" role="switch" aria-checked="${on}" aria-label="${t}"><rect x="${x - 7}" y="${y - 22}" width="44" height="32" rx="6"/><line x1="${x}" y1="${y}" x2="${x + (on ? 30 : 25)}" y2="${y - (on ? 0 : 16)}"/></g>`;
+    $('cfg').textContent = `Commande en boucle ${C.bo ? 'ouverte' : 'fermée'}${Object.keys(s.modes).length > 1 ? `, ${s.modes[m][0].toLowerCase() + s.modes[m].slice(1)}` : ''}. ${s.long}`;
+    $('sch').innerHTML = `<svg viewBox="0 0 990 548" role="group" aria-label="Schéma de commande avec correcteur PID"><defs><marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker></defs>
+      <rect x="362" y="18" width="488" height="432" rx="14" fill="var(--pid)"/>${tx(742, 50, 'Correcteur PID', 's')}
+      ${bk(8, 74, 156, 58, 'c.repos', ['Valeur repos', `${nf(C.repos)} ${yu}`])}${w('M168 103H178V236')}${bk(8, 160, 156, 116, 'c.C', ['CONSIGNE', TY[C.type], `${C.type === 'rampe' ? 'Pente' : 'Val. C'} = ${nf(C.C, 4)} ${yu}`, `Retard = ${nf(C.ret)} s`])}
+      ${w('M168 236H252')}${a('M232 236H253')}${pb(192, 236, 'C', 'C')}${k !== 1 ? `<rect class="bk" x="210" y="223" width="26" height="26" rx="4"/>${tx(223, 241, 'k', '', 'middle')}` : ''}
+      <circle class="bk" cx="268" cy="236" r="14"/><path class="w" d="M258 226L278 246M278 226L258 246"/>${tx(249, 224, '+', 's', 'middle')}${tx(284, 266, '−', 's', 'middle')}
+      ${w('M282 236H346')}${pb(314, 236, 'e', 'ε')}<circle cx="346" cy="236" r="4" fill="var(--ink)"/>${a('M346 236V86H381')}${a('M346 236H381')}${w('M346 236V344')}
+      ${bk(384, 48, 158, 76, 'c.K1', ['Sr_p = K₁·ε', `K₁ = ${nf(C.K1)}`])}${bk(384, 190, 158, 88, 'c.Ti', ['Sr_i = (1/T_i) ∫ε dt', '', `T_i = ${nf(C.Ti)} s`])}${bk(384, 332, 174, 104, 'c.Td', ['Sr_d + (T_d/α)·Sr_d′ = T_d·ε′'.replace(/ε/, C.dM ? '(−M)' : 'ε'), '', `T_d = ${nf(C.Td)} s`, `α = ${nf(C.al)}`])}
+      <g class="blk" data-raz="1" tabindex="0" role="button" aria-label="Remise à zéro de l’intégrale"><rect class="bk" x="470" y="146" width="52" height="26" rx="4"/>${tx(496, 164, 'RAZ', 's', 'middle')}</g>${a('M496 172V188')}
+      ${w('M546 86H604')}${w('M634 86H668V210')}${pb(578, 86, 'sp', 'Sr_p')}${sw(604, 86, 'sP', C.sP, 'Branche P')}${w('M546 236H604')}${w('M634 236H648')}${pb(578, 236, 'si', 'Sr_i')}${sw(604, 236, 'sI', C.sI, 'Branche I')}${w('M562 384H610')}${w('M640 384H668V262')}${pb(586, 384, 'sd', 'Sr_d')}${sw(610, 384, 'sD', C.sD, 'Branche D')}
+      <rect class="bk" x="648" y="212" width="40" height="48" rx="4" style="fill:var(--sum)"/>${tx(668, 243, 'Σ', '', 'middle')}${a('M688 236H709')}
+      ${bk(712, 192, 126, 92, 'c.K2', [`Sr = ${s.gain}·Σ`, `${s.gain} = ${nf(C.K2, 4)}`, g.u ? 'en ' + g.u : ''])}${w('M842 236H904')}${pb(866, 236, 'u', 'Sr')}
+      <rect x="892" y="160" width="92" height="152" rx="8" fill="var(--pow)" stroke="var(--ink)" stroke-width="1.6"/>${tx(938, 180, 'Puissance', 's', 'middle')}<path class="bk" d="M906 200V272L970 236z"/>${tx(938, 300, C.sat ? `±${nf(C.umax)} ${s.un}` : 'sans limite', 's', 'middle')}${a('M970 236H989')}
+      ${w('M989 500H954')}<rect class="bk" x="796" y="478" width="158" height="44" rx="6"/>${tx(875, 505, s.cap, 's', 'middle')}${w('M796 500H478')}${w('M448 500H268')}${a('M268 500V253')}${pb(640, 500, 'y', s.ys(m).replace(/^([A-Zθ])([a-z])$/, '$1_$2'))}${pb(330, 500, 'M', 'M')}${sw(448, 500, 'bo', !C.bo, 'Retour de la mesure')}
+      <circle cx="268" cy="384" r="4" fill="var(--ink)"/>${w('M268 384H284')}<rect class="bk" x="284" y="371" width="32" height="26" rx="4" style="fill:var(--sum)"/>${tx(300, 389, '−1', 's', 'middle')}${w('M316 384H324')}${a('M356 384H381')}
+      <g class="sw ${C.dM ? '' : 'off'}" data-sw="dM" tabindex="0" role="switch" aria-checked="${!!C.dM}" aria-label="Dérivée sur la mesure"><rect x="320" y="340" width="42" height="56" rx="6"/><line x1="356" y1="384" x2="${C.dM ? 324 : 346}" y2="${C.dM ? 384 : 346}"/></g></svg>`;
+  };
+  const probes = () => { $('opn').textContent = `${S().long}. ${S().yn(M())}${S().yu(M()) ? `\u00a0(${S().yu(M())})` : ''}`; $('prb').innerHTML = S().pr.map(([k, n, u]) => `<div><span>${sub(n)}</span> <b id="pv-${k}"></b> <span>${u}</span></div>`).join(''); };
+  const nz = v => nf(Math.abs(v) < 1e-6 ? 0 : v, 3);
+  const live = () => { const s = sim.sig(); ['C', 'e', 'sp', 'si', 'sd', 'u', 'M', 'y'].forEach(k => { const e = $('lv-' + k); if (e) e.textContent = nz(s[k]); }); S().pr.forEach(([k]) => { const e = $('pv-' + k); if (e) e.textContent = nz(s[k]); }); const q = S().circ && S().circ(s, p()); if (q && $('cu')) { $('cu').textContent = `${nf(q.u)} V`; $('ci').textContent = `${nf(q.i)} A`; $('ce').textContent = `${nf(q.e)} V`; } };
+
+  // ---------- Graphes temporels ----------
+  const rgy = (ys, C0) => { let a = 0, b = 0; const cap = 4 * Math.max(Math.abs(C0), 1e-9); for (const y of ys) for (const v of y) { if (v < a) a = v; if (v > b) b = v; } if (D.R.div || b > 50 * cap || a < -50 * cap) { a = Math.max(a, -cap); b = Math.min(b, cap); } if (a === b) b = a + 1; const e = (b - a) * 0.08; return [a < 0 ? a - e : a, b + e]; };
+  const sigs = () => { const s = S(), yu = s.yu(M()); return [['u', 'Sr, commande', s.un], ['e', 'ε, erreur', ''], ['sp', 'Srp', ''], ['si', 'Sri', ''], ['sd', 'Srd', ''], ['C', 'C, consigne', yu], ['M', 'M, mesure', ''], ['y', s.yn(M()), yu], ...s.pr]; };
+  const tempo = () => {
+    const { R, m } = D, C = c(), s = S(), yu = s.yu(M()), x = R.t, y = R.s.map(q => q.y), cs = C.type === 'impulsion' ? x.map(() => 0) : R.s.map(q => q.C), cm = col('mes'), cc = col('con'), pts = [], bands = [], hl = [], vl = [];
+    if (mk && m.ok) {
+      if (mk === 'tau') { const f = v => { const i = y.findIndex(q => (q - y[0]) / (m.yf - y[0]) >= v); return [x[Math.max(i, 0)], y[Math.max(i, 0)]]; }, A = f(0.05), Z = f(0.9), v = E.tau2(m.yf, A[0], A[1], Z[0], Z[1]); hl.push({ y: m.yf, c: col('soft'), d: [6, 5] }); pts.push({ x: A[0], y: A[1], c: cm, t: ['Point 1', `${nf(A[0])} s`, `${nf(A[1])} ${yu}`], dx: 60, dy: -30 }, { x: Z[0], y: Z[1], c: cm, t: ['Point 2', `${nf(Z[0])} s`, `${nf(Z[1])} ${yu}`], dx: 60, dy: 40 }, { x: TT() * 0.62, y: m.yf, c: col('ink'), t: m.D > 0.05 ? ['La courbe dépasse :', 'ce n’est pas un premier ordre.'] : ['Constante de temps', `τ = ${nf(v)} s`], dx: 0, dy: 60 }); }
+      if (mk === 'tr') { bands.push({ y: [m.yf * 0.95, m.yf * 1.05], c: col('acc'), a: 0.18 }); vl.push({ x: m.t5a, c: col('acc'), d: [6, 5] }); pts.push({ x: m.t5a, y: y[Math.min(y.length - 1, x.findIndex(v => v >= m.t5a))], c: col('acc'), t: ['Temps de réponse à 5 %', `tr = ${nf(m.t5)} s`], dy: 60 }); }
+      if (mk === 'dep') m.D ? (hl.push({ y: m.yf, c: col('soft'), d: [6, 5] }), pts.push({ x: m.tpa, y: m.yp, c: cm, t: ['Dépassement', `D₁ abs = ${nf(m.yp - m.yf)} ${yu}`, `D₁ rel = ${nf(m.D * 100)} %`, `t pic = ${nf(m.tp)} s`], dx: 50, dy: 10 })) : pts.push({ x: TT() / 2, y: m.yf, c: cm, t: ['Pas de dépassement'], dy: 50 });
+      if (mk === 'eps') pts.push({ x: TT() * 0.7, y: C.C, c: cc, t: [`Consigne ${nf(C.C, 4)} ${yu}`], dx: -150, dy: 26 }, { x: TT() * 0.8, y: m.yf, c: cm, t: [`Valeur finale ${nf(m.yf, 4)} ${yu}`, C.bo ? 'boucle ouverte' : `ε = ${nf(m.e, 4)} ${yu} (${nf(100 * m.e / C.C)} %)`], dy: 60 });
+    }
+    if (R.td) vl.push({ x: R.td, c: col('soft'), d: [2, 4] });
+    const kp = kept.filter(k => k.key === key()), pal = ['acc', 'soft', 'con', 'bad'];
+    Chart.draw($('tmp'), { x: [0, TT()], y: rgy([y, cs, ...kp.map(k => k.y)], C.C), xl: 't (s)', yl: `${s.yn(M())}${yu ? ` (${yu})` : ''}`, m: [58, 26, 16, 38], bands, hl, vl, pts, s: [...kp.map((k, i) => ({ x: k.x, y: k.y, c: col(pal[i % 4]), w: 2, d: [[], [9, 5], [3, 4], [12, 4, 3, 4]][i % 4] })), { x, y: cs, c: cc, w: 2.4 }, { x, y, c: cm, w: 2.8 }], dots: sim && run ? [{ x: sim.t, y: sim.s.y, c: cm, r: 6 }] : [], tip: v => { const i = Math.min(x.length - 1, Math.max(0, Math.round(v / (x[1] || 1)))); return { x: x[i], y: y[i], t: [`t = ${nf(x[i], 4)} s`, `${s.ys(M())} = ${nf(y[i], 4)} ${yu}`] }; } });
+    const g = sigs().find(q => q[0] === st.sig) || sigs()[0], z = R.s.map(q => q[g[0]]); Chart.draw($('sg'), { x: [0, TT()], y: rgy([z], Math.max(...z.slice(0, 3000).map(Math.abs)) / 4 || 1), xl: 't (s)', yl: `${g[1]}${g[2] ? ` (${g[2]})` : ''}`, m: [58, 26, 16, 38], s: [{ x, y: z, c: col('acc'), w: 2.2 }], tip: v => { const i = Math.min(x.length - 1, Math.max(0, Math.round(v / (x[1] || 1)))); return { x: x[i], y: z[i], t: [`t = ${nf(x[i], 4)} s`, `${nf(z[i], 4)} ${g[2]}`] }; } });
+  };
+  const tempoTxt = () => {
+    const { m } = D, C = c(), u = S().yu(M()), kp = kept.filter(k => k.key === key()), pal = ['acc', 'soft', 'con', 'bad'];
+    $('tleg').innerHTML = `<span><i style="background:var(--con)"></i>Consigne</span><span><i style="background:var(--mes)"></i>${S().yn(M())}</span>${kp.map((k, i) => `<span><i style="background:var(--${pal[i % 4]})"></i>${esc(k.n)}</span>`).join('')}`; $('clr').hidden = !kp.length;
+    const o = C.type === 'echelon'; $('tmsg').textContent = !o ? 'Les mesures τ, tr, D et ε se font avec une consigne en échelon.' : m.ok ? '' : m.why;
+    $('mes').innerHTML = o && m.ok ? [['Valeur finale', nf(m.yf, 4), u], ['Erreur statique', C.bo ? 'boucle ouverte' : nf(m.e, 4), C.bo ? '' : u], ['Dépassement D₁', nf(m.D * 100), '%'], ['Temps de pic', m.tp === null ? 'aucun' : nf(m.tp), m.tp === null ? '' : 's'], ['Temps de réponse 5 %', nf(m.t5), 's'], ['Temps de montée 10–90 %', nf(m.tm), 's']].map(q => `<div><b>${q[1]} ${q[2]}</b>${q[0]}</div>`).join('') : '';
+    const L = sigs(); if (!L.some(q => q[0] === st.sig)) st.sig = 'u'; $('sgs').innerHTML = L.map(q => `<option value="${q[0]}" ${q[0] === st.sig ? 'selected' : ''}>${q[1]}</option>`).join('');
+  };
+
+  // ---------- Fréquentiel ----------
+  const wgr = F => { const mg = D.mg, xs = [F.lo, F.hi, mg.wc, mg.wp].filter(Boolean); let a = 10 ** Math.floor(Math.log10(Math.min(...xs) / 3)), b = 10 ** Math.ceil(Math.log10(Math.max(...xs) * 3)); if (F.T) b = Math.min(b, 10 ** Math.ceil(Math.log10(8 / F.T))); return [a, b]; };
+  const freq = hw => {
+    const { F, B, mg } = D, C = c(), acc = col('mes'), con = col('con'), ink = col('ink'), n = 700; if (D.nul) { ['bg', 'bp', 'ny', 'bl'].forEach(i => Chart.draw($(i), { x: [0, 1], y: [0, 1], s: [] })); $('rny').textContent = $('rbl').textContent = ''; $('gmsg').textContent = 'Branche au moins une action (P, I ou D) pour tracer les lieux.'; return; }
+    const [a, b] = wgr(F), w = Array.from({ length: n }, (_, i) => a * (b / a) ** (i / (n - 1))), G = w.map(F.db), P = w.map(F.ph), sG = [], sP = [];
+    if (st.bfc) { const Q = E.prep(B.BF.n, B.BF.d), pd = F.T; const g = w.map(v => { const L = F.at(v), nr = E.cx(B.BF.n, 0, v), dn = E.cx(B.BF.d, 0, v); return pd ? 20 * Math.log10(Math.hypot(...nr) / Math.hypot(...dn)) : Q.db(v); }); sG.push({ x: w, y: g, c: con, w: 2.2 }); sP.push({ x: w, y: w.map(Q.ph), c: con, w: 2.2 }); }
+    if (st.asy) { // tracé asymptotique : pôles et zéros pris un par un
+      const br = [...F.Z.map(r => [Math.hypot(...r), 1, r[0] > 0]), ...F.P.map(r => [Math.hypot(...r), -1, r[0] > 0])].filter(q => q[0] > 0).sort((x, y) => x[0] - y[0]), w0 = F.lo / 1e4, g0 = F.db(w0) + 20 * F.cls * Math.log10(w0), x = [a], y = []; let s = -20 * F.cls, ga = g0 + s * Math.log10(a), ph = -90 * F.cls + (F.ph(F.lo * 1e-6) < -90 * F.cls - 90 ? -180 : 0), px = [], pyy = []; const pre = br.filter(q => q[0] <= a); let last = a; y.push(ga); px.push(a); pyy.push(ph);
+      br.forEach(q => { const v = Math.max(q[0], a); if (v > b) return; ga += s * Math.log10(v / last); last = v; x.push(v); y.push(ga); s += 20 * q[1]; px.push(v); pyy.push(ph); ph += (q[2] ? -90 : 90) * q[1]; px.push(v); pyy.push(ph); }); ga += s * Math.log10(b / last); x.push(b); y.push(ga); px.push(b); pyy.push(ph);
+      sG.push({ x, y, c: ink, w: 1.6, d: [7, 5] }); sP.push({ x: px, y: pyy, c: ink, w: 1.6, d: [7, 5] }); }
+    const gmn = Math.max(Math.min(...G), -90), gmx = Math.min(Math.max(...G), 100), pmn = Math.max(Math.min(...P, ...(st.asy ? sP.at(-1).y : [])), -360), pmx = Math.min(Math.max(...P, -90), 200), vl = [], pG = [], pP = [], vv = hw ? [{ x: hw, c: col('soft'), d: [3, 3], w: 1 }] : [];
+    if (mg.wc) { vl.push({ x: mg.wc, c: con, d: [4, 4] }); pP.push({ x: mg.wc, y: F.ph(mg.wc), c: con, t: [`Mφ = ${nf(mg.pm)}°`, `ωc = ${nf(mg.wc)} rad/s`], dx: 24, dy: -52 }); } if (mg.wp) { vl.push({ x: mg.wp, c: col('acc'), d: [4, 4] }); pG.push({ x: mg.wp, y: F.db(mg.wp), c: col('acc'), t: [`MG = ${nf(mg.gm)} dB`, `ωπ = ${nf(mg.wp)} rad/s`], dx: 24, dy: -52 }); }
+    const tip = v => ({ x: v, t: [`ω = ${nf(v)} rad/s`, `G = ${nf(F.db(v))} dB`, `φ = ${nf(F.ph(v), 4)}°`] }), pad = 6;
+    Chart.draw($('bg'), { x: [a, b], xlog: 1, y: [Math.floor(gmn / 20) * 20, Math.ceil((gmx + pad) / 20) * 20], ty: Chart.nice(-100, 100, 10), yl: 'Gain (dB)', nox: 1, m: [54, 24, 14, 8], hl: [{ y: 0, c: ink, w: 1.6 }], vl: [...vl, ...vv], s: [...sG, { x: w, y: G, c: acc, w: 2.8 }], pts: pG, tip });
+    const lo = Math.floor(pmn / 90) * 90 - (pmn % 90 === 0 ? 20 : 0), hi = Math.ceil(pmx / 90) * 90 + 10; Chart.draw($('bp'), { x: [a, b], xlog: 1, y: [lo, hi], ty: [-450, -360, -270, -180, -90, 0, 90, 180], yl: 'Phase (°)', xl: 'ω (rad/s)', m: [54, 24, 14, 38], hl: [{ y: -180, c: ink, w: 1.6 }], vl: [...vl, ...vv], s: [...sP, { x: w, y: P, c: acc, w: 2.8 }], pts: pP, tip });
+    // Nyquist
+    const W2 = Array.from({ length: 1600 }, (_, i) => a / 10 * (b * 10 / a) ** (i / 1599)), Lp = W2.map(F.at), x = Lp.map(q => q[0]), y = Lp.map(q => q[1]), h0 = F.cls <= 0 ? Math.min(1.15 * Math.max(...Lp.map(q => Math.hypot(...q))), 14) : 2.4, ins = Lp.filter(q => Math.hypot(...q) <= h0); let bx = [Math.min(-1.5, ...ins.map(q => q[0])), Math.max(0.6, ...ins.map(q => q[0]))], by = [Math.min(-1.2, ...ins.map(q => q[1])), Math.max(1.2, ...ins.map(q => q[1]))]; const z = zoom, mx = (bx[0] + bx[1]) / 2 * Math.min(z, 1) + -0.6 * (1 - Math.min(z, 1)), my = (by[0] + by[1]) / 2 * Math.min(z, 1), hx = (bx[1] - bx[0]) / 2 * 1.08 * z, hy = (by[1] - by[0]) / 2 * 1.08 * z;
+    const nst = xs => (v, hv, X, Y) => { let bi = -1, bd = 1e9; for (let i = 0; i < xs.x.length; i++) { const d = (X(xs.x[i]) - hv.x) ** 2 + (Y(xs.y[i]) - hv.y) ** 2; if (d < bd) { bd = d; bi = i; } } return bd < 2500 ? { x: xs.x[bi], y: xs.y[bi], nov: 1, t: xs.t(bi) } : null; };
+    const dt = [{ x: -1, y: 0, c: ink, r: 6 }]; if (mg.wc) { const q = F.at(mg.wc); dt.push({ x: q[0], y: q[1], c: con }); } if (mg.wp) dt.push({ x: F.at(mg.wp)[0], y: 0, c: col('acc') });
+    Chart.draw($('ny'), { x: [mx - hx, mx + hx], y: [my - hy, my + hy], eq: 1, xl: 'Réel', yl: 'Imaginaire', m: [50, 24, 12, 38], hl: [{ y: 0, c: ink, w: 1.2 }], vl: [{ x: 0, c: ink, w: 1.2 }], s: [{ x, y: y.map(v => -v), c: acc, w: 1.3, d: [5, 5] }, { x, y, c: acc, w: 2.8 }], dots: dt, pre: (g, X, Y, { col }) => { g.strokeStyle = col('soft'); g.setLineDash([4, 4]); g.beginPath(); g.ellipse(X(0), Y(0), Math.abs(X(1) - X(0)), Math.abs(Y(1) - Y(0)), 0, 0, 7); g.stroke(); g.setLineDash([]); if (mg.wc) { const q = F.at(mg.wc); g.strokeStyle = con; g.lineWidth = 1.8; g.beginPath(); g.moveTo(X(q[0]), Y(q[1])); g.lineTo(X(0), Y(0)); g.lineTo(X(-1), Y(0)); g.stroke(); } }, post: (g, X, Y) => { arrowAt(g, X, Y, x, y, Lp, acc); g.fillStyle = ink; g.font = '600 14px "IBM Plex Sans",sans-serif'; g.fillText('−1', X(-1) - 22, Y(0) - 9); if (mg.wc) { const q = F.at(mg.wc); g.fillStyle = con; g.fillText('Mφ', X(q[0]) - 28, Y(q[1]) + (q[1] < 0 ? 18 : -8)); } }, tip: nst({ x, y, t: i => [`ω = ${nf(W2[i])} rad/s`, `Re = ${nf(x[i])}`, `Im = ${nf(y[i])}`] }) });
+    // Black
+    const X3 = W2.map(F.ph), Y3 = W2.map(F.db), x0 = Math.max(-360, Math.min(-200, Math.floor((Math.min(...X3.filter((_, i) => Y3[i] > -45)) - 10) / 45) * 45)), ab = st.aba ? [-12, -6, -3, -1, 0, 1, 2.3, 6, 12].map(v => { const M0 = 10 ** (v / 20), u = [], q = []; for (let i = 1; i < 360; i++) { const t = i * Math.PI / 180, tr = M0 * Math.cos(t), ti = M0 * Math.sin(t), dr = 1 - tr, di = -ti, m2 = dr * dr + di * di, lr = (tr * dr + ti * di) / m2, li = (ti * dr - tr * di) / m2; let f = Math.atan2(li, lr) * 180 / Math.PI; if (f > 0) f -= 360; u.push(f); q.push(20 * Math.log10(Math.hypot(lr, li))); } return { v, u, q }; }) : [];
+    Chart.draw($('bl'), { x: [x0, 0], y: [-45, 45], tx: [-360, -315, -270, -225, -180, -135, -90, -45, 0].filter(v => v >= x0), xl: 'Phase (°)', yl: 'Gain (dB)', m: [50, 24, 14, 38], hl: [{ y: 0, c: ink, w: 1.2 }], vl: [{ x: -180, c: ink, w: 1.2 }], s: [...ab.map(q => ({ x: q.u, y: q.q, c: q.v === 2.3 ? con : col('soft'), w: q.v === 2.3 ? 2 : 1, a: q.v === 2.3 ? 1 : 0.5, brk: i => i > 0 && Math.abs(q.u[i] - q.u[i - 1]) > 60 })), { x: X3, y: Y3, c: acc, w: 2.8 }], dots: [{ x: -180, y: 0, c: ink, r: 6 }, ...(mg.wc ? [{ x: F.ph(mg.wc), y: 0, c: con }] : []), ...(mg.wp ? [{ x: -180, y: F.db(mg.wp), c: col('acc') }] : [])], post: (g, X, Y) => { arrowAt(g, X, Y, X3, Y3, Lp, acc); g.font = '600 12px "IBM Plex Sans",sans-serif'; ab.forEach(q => { const i = q.v > 0 ? q.q.indexOf(Math.max(...q.q)) : q.q.reduce((b, v, j) => Math.abs(q.u[j] + 52) < Math.abs(q.u[b] + 52) ? j : b, 0); g.fillStyle = q.v === 2.3 ? con : col('soft'); if (q.q[i] < 44 && q.q[i] > -44) g.fillText(`${nf(q.v)} dB`, X(q.u[i]) + 3, Y(q.q[i]) - 4); }); }, tip: nst({ x: X3, y: Y3, t: i => [`ω = ${nf(W2[i])} rad/s`, `φ = ${nf(X3[i], 4)}°`, `G = ${nf(Y3[i])} dB`] }) });
+    const ol = F.P.some(r => r[0] > 0), good = D.st > 0; $('rny').textContent = ol ? 'La boucle ouverte a un pôle instable : le critère du revers ne suffit pas, il faut compter les tours autour de −1.' : `Critère du revers : en allant vers les ω croissants, le point −1 est laissé à ${good ? 'gauche' : 'droite'}. Système ${good ? 'stable' : D.st ? 'instable' : 'juste oscillant'}.`; $('rbl').textContent = ol ? 'Même réserve que pour Nyquist : boucle ouverte instable.' : `Le point critique (−180° ; 0 dB) est laissé à ${good ? 'droite' : 'gauche'} : système ${good ? 'stable' : D.st ? 'instable' : 'juste oscillant'}. Le contour vert, 2,3 dB, est la résonance visée en réglage classique.`;
+  };
+  const arrowAt = (g, X, Y, x, y, L, k) => { let i = L.findIndex(q => Math.hypot(...q) < 1.35); if (i < 2) i = Math.floor(x.length / 2); const j = Math.min(i + 6, x.length - 1), a = Math.atan2(Y(y[j]) - Y(y[i]), X(x[j]) - X(x[i])); g.save(); g.translate(X(x[i]), Y(y[i])); g.rotate(a); g.fillStyle = k; g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, 7); g.lineTo(-7, -7); g.fill(); g.restore(); };
+
+  // ---------- Calculs ----------
+  const nt = (v, d = 4) => { if (!isFinite(v)) return v > 0 ? '\\infty' : '-\\infty'; const a = Math.abs(v); if (a && (a < 1e-3 || a >= 1e5)) { const e = Math.floor(Math.log10(a) + 1e-12), m = +(v / 10 ** e).toPrecision(d); return `${m === 1 ? '' : m === -1 ? '-' : String(m).replace('.', '{,}') + '\\cdot '}10^{${e}}`; } return String(+v.toPrecision(d)).replace('.', '{,}'); };
+  const pt = a => { const n = a.length - 1, r = a.map((v, i) => { if (!v && n) return ''; const k = n - i, s = nt(Math.abs(v)); return `${v < 0 ? '-' : '+'}${k && s === '1' ? '' : s}${k ? (k > 1 ? `\\,p^{${k}}` : '\\,p') : ''}`; }).join(''); return (r || '0').replace(/^\+/, ''); };
+  const ft = (n, d) => { const i = d.length - 1 - [...d].reverse().findIndex(v => v), k = d[i]; let N = n.map(v => v / k), Q = d.map(v => v / k); return Q.length === 1 ? pt(N) : `\\frac{${pt(N)}}{${pt(Q)}}`; };
+  const calcul = () => {
+    const { B, F, P, mg } = D, s = S(), C = c(), V = $('v-cal'), yu = s.yu(M()); if (D.nul) { V.innerHTML = '<p class="msg">Branche au moins une action (P, I ou D) pour étudier la boucle.</p>'; return; }
+    const R = E.routh(B.D), e = E.errs(B, C.C), dl = B.T > 0, kc = isFinite(mg.gm) ? C.K2 * 10 ** (mg.gm / 20) : null, a0 = i => F.cls < 0 ? 0 : i, KB = E.cx(F.n, F.lo * 1e-9, 0)[0] / E.cx(F.d, F.lo * 1e-9, 0)[0] * (F.lo * 1e-9) ** F.cls;
+    const q2 = E.second(B), dom = P.filter(q => q.im > 0).sort((x, y) => y.re - x.re)[0], zs = E.roots(B.BF.n);
+    const txt = D.st > 0 ? 'Boucle fermée stable : tous les pôles ont une partie réelle strictement négative.' : D.st ? `Boucle fermée instable : ${P.filter(q => q.st < 0).length} pôle(s) à partie réelle positive.` : 'Juste à la limite : la sortie oscille sans s’amortir.';
+    const cf = (x, i) => (e[i] === Infinity ? '∞' : `${nf(e[i], 4)} ${yu}`);
+    V.innerHTML = `<p class="ver ${D.st > 0 ? '' : 'ko'}">${txt}</p>
+    <div><h2>Fonctions de transfert</h2><div class="eqs"><div><h3>Correcteur</h3>${T(`C(p)=${ft(B.C.n, B.C.d)}`)}</div><div><h3>Procédé</h3>${T(`H(p)=${ft(B.H.n, B.H.d)}`)}</div><div><h3>Boucle ouverte</h3>${T(`T_{BO}(p)=${B.k !== 1 ? 'k\\,' : ''}C\\,H${dl ? 'e^{-Tp}' : ''}=${ft(B.L.n, B.L.d)}${dl ? `\\,e^{-${nt(B.T)}p}` : ''}`)}</div><div><h3>Boucle fermée</h3>${T(`T_{BF}(p)=${ft(B.BF.n, B.BF.d)}`)}</div></div>${dl ? '<p>Pour la boucle fermée, les pôles et Routh, le retard est remplacé par son approximation de Padé d’ordre 2. Les courbes de Bode, Nyquist et Black gardent le retard exact.</p>' : ''}</div>
+    <div class="duo"><div><h2>Pôles et zéros de la boucle fermée</h2><div class="scroll"><table><tr><th>Pôle</th><th>ωn (rad/s)</th><th>m</th></tr>${P.map(q => { const w = Math.hypot(q.re, q.im); return `<tr><td>${nf(q.re, 4)}${q.im ? ` ${q.im > 0 ? '+' : '−'} ${nf(Math.abs(q.im), 4)}j` : ''}</td><td>${nf(w)}</td><td>${q.im ? nf(-q.re / w) : 'réel'}</td></tr>`; }).join('')}</table></div>${zs.length ? `<p style="margin-top:8px">Zéros : ${zs.map(r => nf(r[0], 4) + (r[1] ? ` ${r[1] > 0 ? '+' : '−'} ${nf(Math.abs(r[1]), 4)}j` : '')).join(' ; ')}</p>` : ''}
+    ${q2 ? T(`K=${nt(q2.K)}\\quad\\omega_n=${nt(q2.wn)}\\ \\text{rad/s}\\quad m=${nt(q2.m)}${q2.D ? `\\quad D=${nt(q2.D * 100, 3)}\\,\\%` : ''}`) : dom ? `<p style="margin-top:8px">Paire dominante : ωn = ${nf(Math.hypot(dom.re, dom.im))} rad/s, m = ${nf(-dom.re / Math.hypot(dom.re, dom.im))}.</p>` : ''}</div><div><canvas id="pz" role="img" aria-label="Plan complexe des pôles et zéros"></canvas></div></div>
+    <div id="rt"><h2>Critère de Routh</h2>${T(`D(p)=${pt(B.D.map(v => v / B.D[0]))}`)}<div class="scroll"><table>${R.rows.map((r, i) => `<tr><th>p<sup>${R.n - i}</sup></th>${r.map((v, j) => `<td class="${j === 0 && v * B.D[0] <= 0 ? 'neg' : ''}">${nf(v / B.D[0], 4)}</td>`).join('')}</tr>`).join('')}</table></div>
+    ${R.n > 1 ? T(`\\text{Ligne }p^{${R.n - 2}}:\\ \\frac{${nt(R.rows[1][0] / B.D[0])}\\times ${nt((R.rows[0][1] || 0) / B.D[0])}-1\\times ${nt((R.rows[1][1] || 0) / B.D[0])}}{${nt(R.rows[1][0] / B.D[0])}}=${nt(R.rows[2][0] / B.D[0])}`) : ''}${R.notes.map(n => `<p>${n}</p>`).join('')}<p>${R.ch ? `${R.ch} changement(s) de signe dans la première colonne, donc ${R.ch} pôle(s) instable(s).` : D.st === 0 ? 'Une ligne s’annule : deux pôles sont sur l’axe imaginaire.' : 'Aucun changement de signe dans la première colonne : stable.'} ${kc ? `Gain limite : ${s.gain} = ${nf(kc, 5)} ${s.rng(M()).u}.` : 'Aucune limite de gain : la phase ne coupe jamais −180°.'}</p></div>
+    <div><h2>Précision</h2><p>Système de classe ${F.cls}, gain de boucle ouverte K<sub>BO</sub> = ${nf(KB, 4)}.${D.st > 0 ? '' : ' Le système n’est pas stable : ces valeurs ne seront jamais atteintes.'}</p><div class="scroll"><table><tr><th>Entrée</th><th>Erreur</th><th>Valeur pour C = ${nf(C.C, 4)}</th></tr><tr><td>Échelon C/p</td><td>position</td><td>${cf(0, 0)}</td></tr><tr><td>Rampe C/p²</td><td>vitesse, traînage</td><td>${cf(0, 1)}</td></tr><tr><td>Accélération C/p³</td><td>accélération</td><td>${cf(0, 2)}</td></tr></table></div></div>
+    <div><h2>Marges</h2><p>Marge de phase ${nf(mg.pm)}°${mg.wc ? ` à ωc = ${nf(mg.wc)} rad/s` : ' : le gain ne coupe jamais 0 dB'}. Marge de gain ${nf(mg.gm)} dB${mg.wp ? ` à ωπ = ${nf(mg.wp)} rad/s` : ''}.</p></div>`;
+    tex(V); polar();
+  };
+  const polar = () => { const cv = $('pz'); if (!cv || D.nul) return; const Z = E.roots(D.B.BF.n), q = [...D.P.map(r => [r.re, r.im]), ...Z], r = q.map(v => Math.hypot(...v)).sort((a, b) => a - b), h = Math.max(r[Math.max(0, Math.ceil(r.length / 2) - 1)] || 1, 1e-6) * 1.35, out = q.filter(v => Math.abs(v[0]) > 1.9 * h).length; Chart.draw(cv, { x: [-h * 1.5, h * 0.6], y: [-h, h], eq: 1, xl: 'Réel', yl: 'Imaginaire', m: [52, 24, 12, 38], hl: [{ y: 0, c: col('ink'), w: 1.2 }], pre: (g, X, Y) => { g.fillStyle = col('op'); g.globalAlpha = 0.7; g.fillRect(X(0), -9999, 9999, 19999); g.globalAlpha = 1; }, vl: [{ x: 0, c: col('ink'), w: 1.6 }], post: (g, X, Y) => { g.lineWidth = 3; D.P.forEach(v => { const x = X(v.re), y = Y(v.im); g.strokeStyle = v.st > 0 ? col('con') : col('mes'); g.beginPath(); g.moveTo(x - 6, y - 6); g.lineTo(x + 6, y + 6); g.moveTo(x + 6, y - 6); g.lineTo(x - 6, y + 6); g.stroke(); }); g.strokeStyle = col('acc'); Z.forEach(v => { g.beginPath(); g.arc(X(v[0]), Y(v[1]), 6, 0, 7); g.stroke(); }); if (out) { g.fillStyle = col('soft'); g.font = '13px "IBM Plex Sans",sans-serif'; g.textAlign = 'left'; g.fillText(`${out} racine(s) plus à gauche, hors du cadre`, 60, 42); } } }); };
+
+  // ---------- Modèle ----------
+  const bloc = o => {
+    let x = 34, s = '', y = 74; const pos = [], ar = 'marker-end="url(#f2)"', tx = (a, b, t, cl = '') => `<text x="${a}" y="${b}" text-anchor="middle" class="${cl}">${tsp(t)}</text>`; s += `<path class="l" d="M8 ${y}H${x}" ${ar}/>` + tx(18, y - 12, o.in);
+    o.e.forEach((e, i) => { const nx = o.e[i + 1]; if (e[0] === 's') { s += `<circle class="b" cx="${x + 13}" cy="${y}" r="13"/><path class="l" d="M${x + 4} ${y - 9}L${x + 22} ${y + 9}M${x + 22} ${y - 9}L${x + 4} ${y + 9}"/>` + (e[2] ? `<path class="l" d="M${x + 13} 26V${y - 14}" ${ar}/>` + tx(x + 13, 18, e[2], 'n') + tx(x + 27, y - 18, e[1]) : tx(x + 27, y + 26, e[1])); pos[i] = x + 13; x += 26; } else if (e[0] === 'b') { const w = Math.max(44, e[1].length * 8.4 + 18); s += `<rect class="b" x="${x}" y="${y - 21}" width="${w}" height="42" rx="6"/>` + tx(x + w / 2, y + 5, e[1]); pos[i] = x + w / 2; x += w; } else { s += `<path class="l" d="M${x} ${y}H${x + 46}" ${ar}/>` + tx(x + 21, y - 10, e[1], 'n'); pos[i] = x + 21; x += 46; } if (nx && e[0] !== 'w' && nx[0] !== 'w') { s += `<path class="l" d="M${x} ${y}H${x + 24}" ${ar}/>`; x += 24; } });
+    o.f.forEach(([a, b, t], i) => { const A = pos[a], Z = pos[b < 0 ? o.e.length - 1 : b], yy = y + 60 + 54 * i; s += `<circle cx="${Z}" cy="${y}" r="3.5" fill="var(--ink)"/><path class="l" d="M${Z} ${y}V${yy}H${A}V${y + 14}" ${ar}/>`; if (t) { const w = t.length * 9 + 26, m = (A + Z) / 2; s += `<rect class="b" x="${m - w / 2}" y="${yy - 17}" width="${w}" height="34" rx="6"/>` + tx(m, yy + 5, t); } });
+    const h = y + 60 + 54 * o.f.length - 26; return `<svg viewBox="0 0 ${x + 14} ${h}" style="width:${x + 14}px;min-width:${Math.min(x + 14, 900)}px;max-width:100%" role="img" aria-label="Schéma fonctionnel du système"><defs><marker id="f2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker></defs>${s}</svg>`;
+  };
+  const circuit = q => { const L = q.L !== 0, t = (x, y, s, id, cl = '') => `<text x="${x}" y="${y}" text-anchor="middle" class="${cl}" ${id ? `id="${id}"` : ''}>${tsp(s)}</text>`; return `<svg viewBox="0 0 620 236" role="img" aria-label="Circuit de l’induit du moteur"><path class="l" d="M60 62H150M250 62H${L ? 300 : 470}${L ? 'M388 62H470' : ''}V88M470 164V200H60V152M60 100V62"/><rect class="b" x="150" y="48" width="100" height="28"/>${L ? '<path class="l" d="M300 62a11 11 0 0 1 22 0a11 11 0 0 1 22 0a11 11 0 0 1 22 0a11 11 0 0 1 22 0"/>' : ''}<circle class="b" cx="60" cy="126" r="26"/><circle class="b" cx="470" cy="126" r="38"/>${t(60, 132, '~='.slice(1))}${t(470, 132, 'M')}${t(200, 36, `R_a${q.R ? ` = ${nf(q.R)} Ω` : ''}`)}${L ? t(344, 36, `L_a${q.L ? ` = ${nf(q.L)} H` : ''}`) : t(344, 50, 'inductance négligée')}${t(118, 122, q.nu.replace(/^(\w)(\w)$/, '$1_$2'))}${t(118, 144, '', 'cu', 'q')}<path class="l" d="M96 62h20" marker-end="url(#f2)"/>${t(100, 50, q.ni.replace(/^(\w)(\w)$/, '$1_$2'))}${t(100, 86, '', 'ci', 'q')}${t(550, 116, `${q.ne.replace(/^(\w)(\w)$/, '$1_$2')} = K_e·ω_m`)}${t(550, 140, '', 'ce', 'q')}</svg>`; };
+  const modele = () => { const s = S(), q = s.circ ? s.circ(sim.sig(), p()) : st.sys === 'mcc' ? { R: 0, L: undefined, nu: 'Um', ni: 'i', ne: 'e' } : null; $('v-mod').innerHTML = `<div><h2 style="margin-bottom:10px">Schéma fonctionnel : ${s.long[0].toLowerCase() + s.long.slice(1)}</h2><div class="scroll" id="bint">${bloc(s.bloc(M()))}</div></div>${q ? `<div><h2>Circuit électrique de l’induit</h2>${s.circ ? '<p>Les valeurs suivent la simulation en direct.</p>' : '<p>Schéma général : les photos du TP ne donnent ni Ra ni La.</p>'}<div id="cir">${circuit(q)}</div></div>` : ''}<div><h2>Mise en équations</h2><div class="eqs">${s.eq.map(([t, x]) => `<div>${t ? `<h3>${t}</h3>` : ''}${T(x)}</div>`).join('')}</div></div>${s.par.length ? `<div><h2>Origine des valeurs</h2><div class="scroll"><table><tr><th>Symbole</th><th>Nom</th><th>Valeur d’origine</th><th>Source</th></tr>${s.par.map(r => `<tr><td>${sub(r.tx)}</td><td>${r.nom}</td><td>${nf(s.ini(M())[r.id], 4)} ${r.u}</td><td>${r.src}</td></tr>`).join('')}</table></div></div>` : ''}`; tex($('v-mod')); live(); };
+
+  // ---------- Examens ----------
+  const exos = () => { const V = $('v-exo'), s = S(); if (!exoC[st.sys]) exoC[st.sys] = EXO[st.sys].map((x, i) => { const m = x.m || Object.keys(s.modes)[0], pp = Object.assign(s.ini(m), x.p), cc = Object.assign(s.ct(m), x.c), B = E.build(s, pp, cc, m), F = E.prep(B.L.n, B.L.d, B.T), R = E.run(s, pp, cc, m, x.T || s.T3, s.dt), r = { S: s, p: pp, c: cc, B, F, M: E.margins(F), R, m: E.measure(R, cc, E.final(B, cc)) }; return `<div class="exo"><div><h3>${x.t}</h3><p>${x.q}</p><button data-x="${i}">Charger ce réglage</button></div><div class="scroll"><table><tr><th>Grandeur</th><th>Corrigé ou relevé</th><th>Simulateur</th></tr>${x.r.map(([n, a, f, u, d]) => { const v = f(r); return `<tr><td>${n}</td><td>${a}</td><td><b>${typeof v === 'string' ? v : !isFinite(v) ? nf(v) : (+v.toFixed(d) || 0).toFixed(d).replace('.', ',').replace('-', '−')} ${u}</b></td></tr>`; }).join('')}</table></div></div>`; }).join(''); V.innerHTML = `<h2>${s.long} : questions et essais</h2><p style="margin:4px 0 16px">${s.src} Chaque valeur de droite est recalculée par le simulateur.</p>${exoC[st.sys]}`; };
+
+  // ---------- Affichage selon l'onglet ----------
+  const status = () => { const { mg } = D; $('st').innerHTML = D.nul ? '<span class="ko">Aucune action branchée</span>' : `<span>${D.st > 0 ? '<b>Stable</b>' : `<span class="ko">${D.st ? 'Instable' : 'Juste oscillant'}</span>`}</span><span>Mφ ${nf(mg.pm)}°</span><span>MG ${nf(mg.gm)} dB</span><span>Classe ${D.F.cls}</span>`; };
+  const show = () => { status(); const t = st.tab; if (t === 'syn') { synop(); live(); strip(); } if (t === 'tmp') { tempoTxt(); tempo(); } if (t === 'frq') freq(); if (t === 'cal') calcul(); if (t === 'mod') modele(); server(); };
+  const tabs = () => { $('tabs').innerHTML = TABS.map(([k, n]) => `<button role="tab" data-v="${k}" aria-selected="${k === st.tab}">${n}</button>`).join(''); $('main').dataset.t = st.tab; TABS.forEach(([k]) => { $('v-' + k).hidden = k !== st.tab; }); $('set').hidden = st.tab === 'exo'; if (st.tab === 'exo') exos(); };
+  const sysBar = () => { $('sys').innerHTML = Object.values(SYS).map(s => `<button data-y="${s.id}" aria-current="${s.id === st.sys}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICO[s.id]}</svg>${s.nom}</button>`).join(''); };
+
+  // ---------- Simulation en direct ----------
+  const strip = () => { if (!H) return; const C = c(), s = S(), g = sigs().find(q => q[0] === st.sig), yr = rgy([H.y, D.R.s.map(q => q.y), [C.type === 'impulsion' ? 0 : C.type === 'rampe' ? C.C * TT() : C.C]], C.C), z = H.z, za = Math.min(0, ...D.R.s.map(q => q[st.sig] || 0)), zb = Math.max(0, ...D.R.s.map(q => q[st.sig] || 0)), own = !['y', 'C'].includes(st.sig) && g && isFinite(zb - za) && zb > za, sc = v => yr[0] + (v - za) / (zb - za) * (yr[1] - yr[0]) * 0.96;
+    Chart.draw($('osc'), { x: [0, TT()], y: yr, xl: 't (s)', yl: `${s.yn(M())}${s.yu(M()) ? ` (${s.yu(M())})` : ''}`, m: [58, 26, 16, 38], s: [...(C.type === 'impulsion' ? [] : [{ x: H.t, y: H.C, c: col('con'), w: 2.4 }]), ...(own ? [{ x: H.t, y: z.map(sc), c: col('acc'), w: 1.6 }] : []), { x: H.t, y: H.y, c: col('mes'), w: 2.8 }], dots: H.t.length ? [{ x: H.t.at(-1), y: H.y.at(-1), c: col('mes'), r: 5 }] : [] });
+    const L = `<span><i style="background:var(--con)"></i>Consigne C</span><span><i style="background:var(--mes)"></i>${s.yn(M())}</span>${own ? `<span><i style="background:var(--acc)"></i>${g[1]}, échelle propre de ${nf(za)} à ${nf(zb)} ${g[2]}</span>` : ''}`; if ($('oleg')._h !== L) { $('oleg').innerHTML = L; $('oleg')._h = L; } };
+  const rst = () => { const s = S(); sim = new E.Sim(s, p(), c(), M(), s.dt); H = { t: [], C: [], y: [], z: [], ev: Math.max(1, Math.floor(TT() / s.dt / 1500)), k: 0 }; push(); wait = 0; };
+  const push = () => { const q = sim.sig(); H.t.push(sim.t); H.C.push(q.C); H.y.push(q.y); H.z.push(q[st.sig] || 0); };
+  const setRun = v => { run = v; const b = $('go'); b.textContent = v ? 'Stop' : 'Start'; b.className = v ? 'stop' : 'run'; };
+  let lt = 0, fr = 0; const loop = now => {
+    requestAnimationFrame(loop); const dt = Math.min(0.05, (now - lt) / 1000 || 0); lt = now; fr++; if (!sim) return; let end = false;
+    if (run && !wait) { const n = Math.min(9000, Math.max(1, Math.round(dt * st.slow[st.sys] / sim.dt))); for (let i = 0; i < n; i++) { sim.step(); if (++H.k % H.ev === 0) push(); if (sim.div || sim.t >= TT()) { end = true; break; } } if (end) { push(); wait = st.loop && !sim.div ? 0.9 : 1e9; if (wait > 1) setRun(false); } }
+    else if (run) { wait -= dt; if (wait <= 0) rst(); }
+    if (st.tab === 'syn') { if (run && fr % 2 === 0) strip(); if (fr % 6 === 0) live(); const s = sim.sig(); st.v2 ? Scene.flat(document.querySelector('.fl'), s, c(), S(), M()) : Scene.frame(s, c(), M(), run ? dt * Math.max(st.slow[st.sys], 0.3) : 0); }
+    else if (st.tab === 'tmp' && run && fr % 3 === 0 && !$('tmp').matches(':hover')) tempo(); else if (st.tab === 'mod' && fr % 6 === 0) live();
+  };
+
+  // ---------- Serveur Python (facultatif, en local) ----------
+  const server = async () => { if (!py) return; try { const { L, T: d, D: Q } = D.B, r = await fetch('api/analyse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ num: L.n, den: L.d, retard: d, caracteristique: Q }) }), j = await r.json(), f = (a, b) => a === null || !isFinite(a) || b === null ? 0 : Math.abs(a - b) / Math.max(1e-9, Math.abs(b)), e = Math.max(f(isFinite(D.mg.pm) ? D.mg.pm : null, j.marge_phase), f(isFinite(D.mg.gm) ? D.mg.gm : null, j.marge_gain)); $('py').textContent = `Serveur Python connecté : ${j.stable === (D.st > 0) || D.st === 0 ? 'même verdict de stabilité' : 'verdict différent !'}, écart relatif sur les marges ${nf(e, 2)}.`; } catch { $('py').textContent = 'Serveur Python injoignable : calculs faits dans le navigateur.'; } };
+
+  // ---------- Événements ----------
+  const full = () => { ens(); sysBar(); sets(); tabs(); probes(); rst(); calc(); Scene.set(st.sys); $('src').textContent = S().src; show(); save(); };
+  const tog = k => { c()[k] = c()[k] ? 0 : 1; sets(); upd(); };
+  const go2 = t => { st.tab = t; tabs(); show(); if (t === 'syn') Scene.size(); save(); };
+  addEventListener('click', ev => {
+    const b = ev.target.closest('[data-y],[data-v],[data-t],[data-sw],[data-p],[data-f],[data-raz],[data-m],[data-z],[data-g],[data-x],#go,#raz,#v2d,#keep,#clr,#def'); if (!b || b.tagName === 'INPUT') return; const d = b.dataset;
+    if (d.y) { st.sys = d.y; mk = null; zoom = 1; full(); setRun(true); } else if (d.v) go2(d.v); else if (d.t && b.tagName === 'BUTTON') tog(d.t); else if (d.sw) tog(d.sw);
+    else if (d.p) { st.sig = d.p; H.z = H.z.map(() => NaN); synop(); live(); save(); } else if (d.raz) { sim.x[sim.x.length - 2] = 0; } else if (d.f) { const i = document.querySelector(`[data-k="${d.f}"]`); if (i) { i.focus(); i.select(); i.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
+    else if (d.m) { mk = mk === d.m ? null : d.m; document.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-pressed', x.dataset.m === mk)); tempo(); }
+    else if (d.z) { zoom = +d.z ? Math.max(0.05, Math.min(20, zoom * d.z)) : 1; freq(); }
+    else if (d.g && b.tagName === 'BUTTON') { const v = parseFloat($(d.g === 'pm' ? 'tpm' : 'tgm').value), f = D.nul ? null : d.g === 'pm' ? E.facPM(D.F, v) : E.facGM(D.F, v); if (f) { c().K2 = +(c().K2 * f).toPrecision(4); sync('c.K2'); calc(); show(); save(); $('gmsg').textContent = `Gain réglé : ${S().gain} = ${nf(c().K2, 4)}.`; } else $('gmsg').textContent = d.g === 'gm' ? 'Impossible : la phase ne coupe jamais −180°, la marge de gain est infinie.' : 'Impossible : la phase n’atteint jamais cette valeur.'; }
+    else if (d.x) { const x = EXO[st.sys][+d.x], s = S(); st.mode[st.sys] = x.m || Object.keys(s.modes)[0]; st.c[key()] = Object.assign(s.ct(M()), x.c); st.p[key()] = Object.assign(s.ini(M()), x.p); st.T[key()] = x.T || s.T3; if (x.sg) st.sig = x.sg; mk = 'eps'; st.tab = 'tmp'; full(); setRun(true); scrollTo({ top: 0, behavior: 'smooth' }); }
+    else if (b.id === 'go') { if (!run && (wait > 1 || sim.t >= TT())) rst(); setRun(!run); } else if (b.id === 'raz') { rst(); strip(); live(); }
+    else if (b.id === 'v2d') { st.v2 = st.v2 ? 0 : 1; v2(); save(); }
+    else if (b.id === 'keep') { const C = c(); kept = kept.slice(-3).concat({ key: key(), x: D.R.t, y: D.R.s.map(q => q.y), n: `${S().gain} = ${nf(C.K2)}${C.sI ? `, Ti = ${nf(C.Ti)} s` : ''}${C.sD ? `, Td = ${nf(C.Td)} s` : ''}` }); tempoTxt(); tempo(); }
+    else if (b.id === 'clr') { kept = kept.filter(k => k.key !== key()); tempoTxt(); tempo(); } else if (b.id === 'def') { delete st.c[key()]; delete st.p[key()]; delete st.T[key()]; full(); }
+  });
+  addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('svg [role]')) { e.preventDefault(); e.target.closest('[role]').dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
+  const num = s => { const v = parseFloat(String(s).replace(/[−–]/g, '-').replace(/[\s\u202f]/g, '').replace(',', '.')); return isNaN(v) ? null : v; };
+  const aft = (k, el) => { sync(k, el); if (k === 'T') rst(); upd(); };
+  const BND = { K1: [0, 1e6], K2: [0, 1e9], Ti: [1e-5, 1e6], Td: [0, 1e5], al: [0.1, 1e4], umax: [1e-6, 1e9], per: [1e-4, 1e4], ret: [0, 60], d: [-1e9, 1e9], C: [-1e9, 1e9] };
+  $('set').addEventListener('input', e => { const t = e.target; if (t.dataset.r) { const k = t.dataset.r; put(k, t.dataset.g ? IL(+t.value, +t.dataset.a, +t.dataset.b) : +(+t.value).toPrecision(4)); aft(k, t); } });
+  $('set').addEventListener('change', e => {
+    const t = e.target, k = t.dataset.k; if (k) { let v = num(t.value); if (v === null) return sync(k); const [o, i] = k.split('.'), q = o === 'p' ? S().par.find(r => r.id === i) : null, b = o === 'c' ? BND[i] : q ? [q.min > 0 ? q.min / 100 : 0, q.max * 100] : [0.001, 60]; put(k, Math.max(b[0], Math.min(b[1], v))); aft(k); }
+    else if (t.dataset.ck) tog(t.dataset.ck); else if (t.dataset.s) { c().type = t.value; if (t.value === 'creneau' || t.value === 'sinus') c().per = +(TT() / 2).toPrecision(2); rst(); sets(); upd(); }
+    else if (t.id === 't-num' || t.id === 't-den') { const f = i => $(i).value.trim().split(/[\s;]+/).map(num), n = f('t-num'), d = f('t-den'), m = $('lm'), er = n.includes(null) || d.includes(null) ? 'Écris seulement des nombres séparés par des espaces.' : !E.trim(n)[0] || !E.trim(d)[0] ? 'Un des deux polynômes est nul.' : E.deg(n) >= E.deg(d) ? 'Le degré de N(p) doit être plus petit que celui de D(p).' : E.deg(d) > 8 ? 'Degré 8 au maximum.' : ''; m.textContent = er || 'Fonction de transfert acceptée.'; m.style.color = er ? 'var(--bad)' : ''; if (!er) { p().num = E.trim(n); p().den = E.trim(d); rst(); upd(); } }
+  });
+  $('mode').addEventListener('change', e => { st.mode[st.sys] = e.target.value; full(); }); $('slow').addEventListener('change', e => { st.slow[st.sys] = +e.target.value; save(); }); $('loop').addEventListener('change', e => { st.loop = e.target.checked ? 1 : 0; save(); }); $('sgs').addEventListener('change', e => { st.sig = e.target.value; tempo(); save(); });
+  [['asy', 'asy'], ['bfc', 'bfc'], ['aba', 'aba']].forEach(([i, k]) => $(i).addEventListener('change', e => { st[k] = e.target.checked ? 1 : 0; freq(); save(); }));
+  let g3 = false; const v2 = () => { const on = st.v2 || !g3; if (!g3) st.v2 = 1; document.querySelector('.gl').hidden = !!on; document.querySelector('.fl').hidden = !on; $('v2d').setAttribute('aria-pressed', !!on); $('v2d').hidden = !g3; };
+  const redraw = () => { Chart.reset(); if (D) show(); }; matchMedia('(prefers-color-scheme:dark)').addEventListener('change', redraw); const moT = new MutationObserver(redraw); moT.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  let rz = 0; const roM = new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (!D) return; const t = st.tab; if (t === 'syn') strip(); if (t === 'tmp') tempo(); if (t === 'frq') freq(); if (t === 'cal') polar(); }); }); roM.observe($('main'));
+
+  const start = d => {
+    let o = d && d.sys ? d : null; if (!o) try { o = JSON.parse(localStorage.getItem(KEY)); } catch { /* rien d'enregistré */ }
+    if (o && SYS[o.sys]) Object.assign(st, o); if (!TABS.some(t => t[0] === st.tab)) st.tab = 'syn';
+    g3 = Scene.init($('vue')); v2(); ['asy', 'bfc', 'aba'].forEach(k => { $(k).checked = !!st[k]; }); full(); setRun(!matchMedia('(prefers-reduced-motion:reduce)').matches); requestAnimationFrame(loop); if (document.fonts) document.fonts.ready.then(redraw);
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) fetch('api/health').then(r => r.json()).then(() => { py = 1; server(); }).catch(() => { $('py').textContent = 'Calculs faits dans le navigateur.'; }); else $('py').textContent = 'Calculs faits dans le navigateur, contrôlés avec SciPy sur 45 configurations.';
+  };
+  start(null);
+}
+
+</script>
+</body>
+</html>
