@@ -3,7 +3,7 @@
 Simulateur interactif d'automatique continue, en français. On règle un correcteur PID sur un synoptique de TP,
 on voit le système bouger en 3D ou en 2D, et on lit la réponse temporelle, Bode, Nyquist, Black, Routh et les erreurs statiques.
 
-**Site en ligne : https://hedylbentaher.github.io/labo-asservissement/**
+**Site en ligne : https://khalilbelgacem.github.io/labo-asservissement/**
 
 ![Synoptique du moteur à courant continu](docs/captures/synoptique-moteur.png)
 
